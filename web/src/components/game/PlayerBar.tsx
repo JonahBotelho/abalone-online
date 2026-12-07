@@ -9,6 +9,9 @@ interface PlayerBarProps {
   isActive: boolean;
   isGameOver: boolean;
   isThinking?: boolean;
+  isOnline?: boolean;
+  isConnected?: boolean;
+  isReconnecting?: boolean;
 }
 
 export function formatClock(seconds: number | null): string {
@@ -30,6 +33,9 @@ export function PlayerBar({
   isActive,
   isGameOver,
   isThinking = false,
+  isOnline = false,
+  isConnected = true,
+  isReconnecting = false,
 }: PlayerBarProps) {
   const capturedPipClass = color === 'black' ? 'captured-white' : 'captured-black';
   const active = isActive && !isGameOver;
@@ -44,11 +50,20 @@ export function PlayerBar({
       <div className="player-identity">
         <div className="player-emblem" aria-hidden="true">
           <span className={`move-dot ${color}`} style={{ width: 20, height: 20 }} />
+          {isOnline && (
+            <span
+              className={`presence-dot${isConnected && !isReconnecting ? ' online' : ' offline'}`}
+              title={isConnected && !isReconnecting ? 'Connected' : 'Disconnected'}
+            />
+          )}
         </div>
         <div>
           <div className="player-name-row">
             <span className="player-name">{label}</span>
-            {active && (
+            {isOnline && isReconnecting && !isGameOver && (
+              <span className="turn-chip reconnecting">Reconnecting</span>
+            )}
+            {active && !isReconnecting && (
               <span className={`turn-chip${isThinking ? ' thinking' : ''}`}>
                 {isThinking ? 'Thinking...' : 'To Move'}
               </span>

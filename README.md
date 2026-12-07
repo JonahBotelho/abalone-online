@@ -16,10 +16,11 @@ A browser-based implementation of the turn-based strategy board game **Abalone**
 - **Testing:** xUnit, Testcontainers, Vitest, Playwright
 - **Deployment:** Render Blueprint (`render.yaml`) — Static Site for `web/` and Docker Web Service for `src/`
 
-## Local Development (Stages 1 & 2)
+## Local Development (Stages 1–3)
 
 - **Stage 1:** Pure C# rules engine (`src/Abalone.Engine`), canonical conformance fixtures (`shared/conformance/`), in-memory pass-and-play dev API (`src/Abalone.Api`), and the interactive React + SVG board UI (`web/`).
 - **Stage 2:** Pinned Sumito-Q `v1.1.0` MT/ST WASM artifacts (`web/sumito-q.lock.json` + `web/scripts/fetch-sumito-q.mjs`), dedicated Web Worker with runtime `SharedArrayBuffer` MT/ST selection and thread capping (`web/src/ai/`), offline `LocalAiSession`, and WASM conformance tests (`tests/web/conformance.test.ts`).
+- **Stage 3:** Real-time private-room multiplayer (`src/Abalone.Application` + SignalR `GameHub` at `/hubs/game`, per-room `SemaphoreSlim(1, 1)` concurrency locks, `TimeProvider`-backed total/per-move clocks, 60-second disconnect reconnect grace window, mutual draw offers, and automatic color-swap rematches) wired to `OnlineSession` and the Online Setup / Private Room Lobby / Live Match UI in `web/`.
 
 ### Run Locally
 
@@ -28,15 +29,16 @@ A browser-based implementation of the turn-based strategy board game **Abalone**
    npm.cmd --prefix web install
    npm.cmd --prefix web run fetch:wasm
    ```
-2. Start the Vite dev server (`http://localhost:5173`, with `COOP`/`COEP` headers enabled):
-   ```powershell
-   npm.cmd --prefix web run dev
-   ```
-   **vs Bot** mode runs 100% client-side in WebAssembly—no backend server is required.
-3. *(Optional, for **Same Computer** pass-and-play)* Start the ASP.NET Core dev API (`http://localhost:5180`):
+2. Start the ASP.NET Core backend (`http://localhost:5180`, hosting `/hubs/game` SignalR + REST endpoints — required for **Online Player** and **Same Computer**):
    ```powershell
    dotnet run --project src/Abalone.Api
    ```
+3. Start the Vite dev server (`http://localhost:5173`, with `COOP`/`COEP` headers and `/api` + `/hubs` WebSocket proxy enabled):
+   ```powershell
+   npm.cmd --prefix web run dev
+   ```
+   - **vs Bot** mode runs 100% client-side in WebAssembly—no backend server is required.
+   - **Online Player** mode lets you create a 6-character private room, share the `/room/{code}` invite link with a second browser/incognito window (or another device), and play live over SignalR.
 
 ### Run Tests & Build
 

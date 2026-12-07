@@ -2,15 +2,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchCancelledError } from './ai/aiClient';
 import { LeftRail } from './components/layout/LeftRail';
 import { PlayPage } from './pages/PlayPage';
+import { RoomLobbyPage } from './pages/RoomLobbyPage';
 import { SetupPage } from './pages/SetupPage';
+import { extractRoomCodeFromPath, getOrCreatePlayerId } from './realtime/playerIdentity';
 import { LocalAiSession } from './session/LocalAiSession';
 import { ApiError, LocalPassAndPlaySession } from './session/LocalPassAndPlaySession';
+import { getPlayerColorInRoom, OnlineSession, toGameSnapshot } from './session/OnlineSession';
 import type {
   AiDifficulty,
+  ConnectionState,
   CreateDevGameRequest,
+  CreateRoomRequest,
   GameMode,
   GameSnapshotDto,
   LegalMoveDto,
+  OnlineRoomSnapshot,
   PlayerColor,
   WasmEngineInfo,
 } from './types/game';
@@ -31,14 +37,50 @@ function formatError(err: unknown): string {
     return err.message;
   }
   if (err instanceof Error) {
+    // Strip SignalR's "An unexpected error occurred invoking '...' on the server. HubException: " prefix
+    const hubIdx = err.message.indexOf('HubException:');
+    if (hubIdx !== -1) {
+      return err.message.slice(hubIdx + 'HubException:'.length).trim();
+    }
     return err.message;
   }
   return 'An unexpected error occurred.';
 }
 
+const LAST_ROOM_KEY = 'abalone-last-room';
+
+function getLastRoomCode(): string | null {
+  try {
+    return window.localStorage.getItem(LAST_ROOM_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setLastRoomCode(roomCode: string | null) {
+  try {
+    if (roomCode) {
+      window.localStorage.setItem(LAST_ROOM_KEY, roomCode);
+    } else {
+      window.localStorage.removeItem(LAST_ROOM_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function updateBrowserPath(path: string) {
+  if (window.location.pathname !== path) {
+    window.history.replaceState(null, '', path);
+  }
+}
+
 export default function App() {
+  const playerId = useMemo(() => getOrCreatePlayerId(), []);
   const aiSession = useMemo(() => new LocalAiSession(), []);
   const passAndPlaySession = useMemo(() => new LocalPassAndPlaySession(), []);
+  const onlineSessionRef = useRef<OnlineSession | null>(null);
+
   const [railExpanded, setRailExpanded] = useState(true);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -48,16 +90,27 @@ export default function App() {
     }
   });
   const [engineInfo, setEngineInfo] = useState<WasmEngineInfo | null>(null);
-  const [activeMode, setActiveMode] = useState<GameMode>('local_ai');
+  const [activeMode, setActiveMode] = useState<GameMode>(() =>
+    extractRoomCodeFromPath(window.location.pathname) ? 'online' : 'local_ai',
+  );
+  const [initialRoomCode, setInitialRoomCode] = useState<string>(
+    () => extractRoomCodeFromPath(window.location.pathname) ?? '',
+  );
   const [lastConfig, setLastConfig] = useState<CreateDevGameRequest>(DEFAULT_CONFIG);
   const [snapshot, setSnapshot] = useState<GameSnapshotDto | null>(null);
+  const [onlineRoom, setOnlineRoom] = useState<OnlineRoomSnapshot | null>(null);
+  const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected');
   const [lastMove, setLastMove] = useState<LegalMoveDto | null>(null);
   const [humanSide, setHumanSide] = useState<PlayerColor>('black');
   const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>('hard');
   const [busy, setBusy] = useState(false);
   const [aiThinking, setAiThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
   const aiTurnRequestedRef = useRef<string | null>(null);
+  const prevOnlineLegalMovesRef = useRef<readonly LegalMoveDto[]>([]);
+  const prevOnlineGameIdRef = useRef<string | null>(null);
+  const prevOnlineMoveCountRef = useRef<number>(0);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -67,6 +120,104 @@ export default function App() {
       // Ignore storage errors in restricted contexts
     }
   }, [theme]);
+
+  // Create, subscribe, auto-reconnect (/room/:code), and dispose OnlineSession safely under React StrictMode
+  useEffect(() => {
+    const session = new OnlineSession(playerId);
+    onlineSessionRef.current = session;
+    let cancelled = false;
+
+    const unsubSnapshot = session.subscribe((room) => {
+      if (cancelled) return;
+      if (room.phase === 'cancelled') {
+        setOnlineRoom(null);
+        setLastMove(null);
+        prevOnlineLegalMovesRef.current = [];
+        prevOnlineGameIdRef.current = null;
+        prevOnlineMoveCountRef.current = 0;
+        updateBrowserPath('/');
+        setLastRoomCode(null);
+        setError('The private room was cancelled.');
+        return;
+      }
+
+      if (prevOnlineGameIdRef.current !== room.gameId || room.moves.length === 0) {
+        setLastMove(null);
+      } else if (room.moves.length > prevOnlineMoveCountRef.current) {
+        const latest = room.moves[room.moves.length - 1];
+        if (latest.kind === 'pass') {
+          setLastMove(null);
+        } else {
+          const matched = prevOnlineLegalMovesRef.current.find(
+            (m) => m.notation === latest.notation,
+          );
+          if (matched) {
+            setLastMove(matched);
+          }
+        }
+      }
+
+      prevOnlineGameIdRef.current = room.gameId;
+      prevOnlineMoveCountRef.current = room.moves.length;
+      prevOnlineLegalMovesRef.current = room.legalMoves;
+
+      setActiveMode('online');
+      setOnlineRoom(room);
+      setInitialRoomCode(room.roomCode);
+      setLastRoomCode(room.roomCode);
+      updateBrowserPath(`/room/${room.roomCode}`);
+    });
+
+    const unsubState = session.onConnectionStateChange((state) => {
+      if (!cancelled) {
+        setConnectionState(state);
+      }
+    });
+
+    let syncTimer: number | null = null;
+    const code = extractRoomCodeFromPath(window.location.pathname);
+    if (code && getLastRoomCode() === code) {
+      setBusy(true);
+      syncTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        session
+          .syncRoom(code)
+          .then(() => {
+            if (!cancelled) {
+              setError(null);
+            }
+          })
+          .catch(() => {
+            if (!cancelled) {
+              setLastRoomCode(null);
+              setActiveMode('online');
+              setInitialRoomCode(code);
+            }
+          })
+          .finally(() => {
+            if (!cancelled) {
+              setBusy(false);
+            }
+          });
+      }, 0);
+    } else if (code) {
+      setActiveMode('online');
+      setInitialRoomCode(code);
+    }
+
+    return () => {
+      cancelled = true;
+      if (syncTimer !== null) {
+        window.clearTimeout(syncTimer);
+      }
+      unsubSnapshot();
+      unsubState();
+      if (onlineSessionRef.current === session) {
+        onlineSessionRef.current = null;
+      }
+      void session.dispose();
+    };
+  }, [playerId]);
 
   // Warm up Sumito-Q WASM worker on load so Setup displays MT/ST mode immediately
   useEffect(() => {
@@ -86,7 +237,7 @@ export default function App() {
     };
   }, [aiSession]);
 
-  const activeSession = activeMode === 'local_ai' ? aiSession : passAndPlaySession;
+  const activeLocalSession = activeMode === 'local_ai' ? aiSession : passAndPlaySession;
 
   // Automatically trigger Sumito-Q search whenever it is the AI's turn
   useEffect(() => {
@@ -139,6 +290,11 @@ export default function App() {
       setBusy(true);
       setError(null);
       try {
+        if (onlineRoom && onlineSessionRef.current) {
+          await onlineSessionRef.current.leaveRoom(onlineRoom.roomCode).catch(() => {});
+          setOnlineRoom(null);
+          updateBrowserPath('/');
+        }
         const targetSession = mode === 'local_ai' ? aiSession : passAndPlaySession;
         const created = await targetSession.createGame(config);
         setActiveMode(mode);
@@ -158,16 +314,80 @@ export default function App() {
         setBusy(false);
       }
     },
-    [aiSession, passAndPlaySession],
+    [aiSession, onlineRoom, passAndPlaySession],
+  );
+
+  const handleCreateOnlineRoom = useCallback(
+    async (request: CreateRoomRequest) => {
+      const session = onlineSessionRef.current;
+      if (!session) return;
+      aiSession.cancelAiSearch();
+      setAiThinking(false);
+      aiTurnRequestedRef.current = null;
+      setSnapshot(null);
+      setLastMove(null);
+      setBusy(true);
+      setError(null);
+      try {
+        await session.createRoom(request);
+      } catch (err) {
+        setError(formatError(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [aiSession],
+  );
+
+  const handleJoinOnlineRoom = useCallback(
+    async (roomCode: string, displayName: string) => {
+      const session = onlineSessionRef.current;
+      if (!session) return;
+      aiSession.cancelAiSearch();
+      setAiThinking(false);
+      aiTurnRequestedRef.current = null;
+      setSnapshot(null);
+      setLastMove(null);
+      setBusy(true);
+      setError(null);
+      try {
+        await session.joinRoom(roomCode, displayName);
+      } catch (err) {
+        setError(formatError(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [aiSession],
   );
 
   const handleSubmitMove = useCallback(
     async (move: LegalMoveDto) => {
+      if (activeMode === 'online') {
+        const session = onlineSessionRef.current;
+        if (!onlineRoom || !session) return;
+        setBusy(true);
+        setError(null);
+        try {
+          setLastMove(move);
+          await session.submitMove(
+            onlineRoom.roomCode,
+            move.notation,
+            onlineRoom.board.turnNumber,
+          );
+        } catch (err) {
+          setError(formatError(err));
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
+
       if (!snapshot) return;
       setBusy(true);
       setError(null);
       try {
-        const updated = await activeSession.submitMove(
+        const updated = await activeLocalSession.submitMove(
           snapshot.gameId,
           move.notation,
           snapshot.board.turnNumber,
@@ -180,13 +400,13 @@ export default function App() {
         setBusy(false);
       }
     },
-    [activeSession, snapshot],
+    [activeLocalSession, activeMode, onlineRoom, snapshot],
   );
 
   const handleSyncTimeout = useCallback(async () => {
-    if (!snapshot) return;
+    if (activeMode === 'online' || !snapshot) return;
     try {
-      const updated = await activeSession.getGame(snapshot.gameId);
+      const updated = await activeLocalSession.getGame(snapshot.gameId);
       const latestMove = updated.moves[updated.moves.length - 1];
       if (latestMove?.kind === 'pass') {
         setLastMove(null);
@@ -195,15 +415,30 @@ export default function App() {
     } catch {
       // Ignore transient sync errors
     }
-  }, [activeSession, snapshot]);
+  }, [activeLocalSession, activeMode, snapshot]);
 
   const handleResign = useCallback(async () => {
+    if (activeMode === 'online') {
+      const session = onlineSessionRef.current;
+      if (!onlineRoom || !session) return;
+      setBusy(true);
+      setError(null);
+      try {
+        await session.resign(onlineRoom.roomCode);
+      } catch (err) {
+        setError(formatError(err));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     if (!snapshot) return;
     setBusy(true);
     setError(null);
     try {
       const resigningPlayer = activeMode === 'local_ai' ? humanSide : snapshot.board.sideToMove;
-      const updated = await activeSession.resign(snapshot.gameId, resigningPlayer);
+      const updated = await activeLocalSession.resign(snapshot.gameId, resigningPlayer);
       setAiThinking(false);
       setSnapshot(updated);
     } catch (err) {
@@ -211,14 +446,29 @@ export default function App() {
     } finally {
       setBusy(false);
     }
-  }, [activeMode, activeSession, humanSide, snapshot]);
+  }, [activeLocalSession, activeMode, humanSide, onlineRoom, snapshot]);
 
   const handleOfferDraw = useCallback(async () => {
+    if (activeMode === 'online') {
+      const session = onlineSessionRef.current;
+      if (!onlineRoom || !session) return;
+      setBusy(true);
+      setError(null);
+      try {
+        await session.offerDraw(onlineRoom.roomCode);
+      } catch (err) {
+        setError(formatError(err));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     if (!snapshot) return;
     setBusy(true);
     setError(null);
     try {
-      const updated = await activeSession.agreeDraw(snapshot.gameId);
+      const updated = await activeLocalSession.agreeDraw(snapshot.gameId);
       setAiThinking(false);
       setSnapshot(updated);
     } catch (err) {
@@ -226,20 +476,96 @@ export default function App() {
     } finally {
       setBusy(false);
     }
-  }, [activeSession, snapshot]);
+  }, [activeLocalSession, activeMode, onlineRoom, snapshot]);
 
-  const handleRematch = useCallback(() => {
+  const handleRespondDraw = useCallback(
+    async (accept: boolean) => {
+      const session = onlineSessionRef.current;
+      if (!onlineRoom || !session) return;
+      setBusy(true);
+      setError(null);
+      try {
+        await session.respondDraw(onlineRoom.roomCode, accept);
+      } catch (err) {
+        setError(formatError(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [onlineRoom],
+  );
+
+  const handleCancelRoom = useCallback(async () => {
+    const session = onlineSessionRef.current;
+    if (!onlineRoom || !session) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await session.cancelRoom(onlineRoom.roomCode);
+      setOnlineRoom(null);
+      setInitialRoomCode('');
+      setLastRoomCode(null);
+      updateBrowserPath('/');
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [onlineRoom]);
+
+  const handleRematch = useCallback(async () => {
+    if (activeMode === 'online') {
+      const session = onlineSessionRef.current;
+      if (!onlineRoom || !session) return;
+      setBusy(true);
+      setError(null);
+      try {
+        await session.requestRematch(onlineRoom.roomCode);
+      } catch (err) {
+        setError(formatError(err));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     void handleStartGame(activeMode, lastConfig);
-  }, [activeMode, handleStartGame, lastConfig]);
+  }, [activeMode, handleStartGame, lastConfig, onlineRoom]);
 
   const handleNewGame = useCallback(() => {
     aiSession.cancelAiSearch();
     setAiThinking(false);
     aiTurnRequestedRef.current = null;
+    if (onlineRoom) {
+      void onlineSessionRef.current?.leaveRoom(onlineRoom.roomCode).catch(() => {});
+      setOnlineRoom(null);
+      prevOnlineLegalMovesRef.current = [];
+      prevOnlineGameIdRef.current = null;
+      prevOnlineMoveCountRef.current = 0;
+      setInitialRoomCode('');
+      setLastRoomCode(null);
+      updateBrowserPath('/');
+    }
     setSnapshot(null);
     setLastMove(null);
     setError(null);
-  }, [aiSession]);
+  }, [aiSession, onlineRoom]);
+
+  const onlineGameSnapshot = useMemo(
+    () => (onlineRoom ? toGameSnapshot(onlineRoom) : null),
+    [onlineRoom],
+  );
+  const myOnlineColor = useMemo(
+    () => (onlineRoom ? getPlayerColorInRoom(onlineRoom, playerId) : null),
+    [onlineRoom, playerId],
+  );
+
+  const showLobby = activeMode === 'online' && onlineRoom?.phase === 'waiting';
+  const showOnlinePlay =
+    activeMode === 'online' &&
+    onlineRoom !== null &&
+    onlineGameSnapshot !== null &&
+    (onlineRoom.phase === 'playing' || onlineRoom.phase === 'finished');
 
   return (
     <div className="app-shell">
@@ -252,7 +578,39 @@ export default function App() {
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       />
 
-      {snapshot ? (
+      {showLobby && onlineRoom ? (
+        <RoomLobbyPage
+          room={onlineRoom}
+          playerId={playerId}
+          connectionState={connectionState}
+          busy={busy}
+          error={error}
+          onCancelRoom={handleCancelRoom}
+          onLeaveRoom={handleNewGame}
+        />
+      ) : showOnlinePlay && onlineRoom && onlineGameSnapshot ? (
+        <PlayPage
+          mode="online"
+          snapshot={onlineGameSnapshot}
+          lastMove={lastMove}
+          humanSide={myOnlineColor ?? 'black'}
+          aiDifficulty={aiDifficulty}
+          aiThinking={false}
+          engineInfo={engineInfo}
+          busy={busy}
+          error={error}
+          onlineRoom={onlineRoom}
+          playerId={playerId}
+          connectionState={connectionState}
+          onSubmitMove={handleSubmitMove}
+          onSyncTimeout={handleSyncTimeout}
+          onResign={handleResign}
+          onOfferDraw={handleOfferDraw}
+          onRespondDraw={handleRespondDraw}
+          onRematch={handleRematch}
+          onNewGame={handleNewGame}
+        />
+      ) : snapshot ? (
         <PlayPage
           mode={activeMode}
           snapshot={snapshot}
@@ -274,10 +632,13 @@ export default function App() {
         <SetupPage
           initialMode={activeMode}
           initialConfig={lastConfig}
+          initialRoomCode={initialRoomCode}
           engineInfo={engineInfo}
           busy={busy}
           error={error}
           onStartGame={handleStartGame}
+          onCreateOnlineRoom={handleCreateOnlineRoom}
+          onJoinOnlineRoom={handleJoinOnlineRoom}
         />
       )}
     </div>

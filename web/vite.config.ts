@@ -14,6 +14,7 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:5180',
       '/health': 'http://localhost:5180',
+      '/hubs': { target: 'http://localhost:5180', ws: true },
     },
     fs: {
       allow: ['..'],

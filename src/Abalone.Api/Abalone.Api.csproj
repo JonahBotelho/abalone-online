@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Abalone.Application\Abalone.Application.csproj" />
     <ProjectReference Include="..\Abalone.Engine\Abalone.Engine.csproj" />
   </ItemGroup>
 </Project>

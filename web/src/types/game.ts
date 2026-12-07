@@ -1,6 +1,6 @@
 export type PlayerColor = 'black' | 'white';
 export type BoardType = 'standard' | 'belgian_daisy' | 'german_daisy';
-export type GameMode = 'local_ai' | 'local_pass_and_play';
+export type GameMode = 'local_ai' | 'online' | 'local_pass_and_play';
 export type AiDifficulty = 'easy' | 'medium' | 'hard' | 'master';
 export type HumanSidePreference = 'black' | 'white' | 'random';
 export type HexDirection = 'E' | 'W' | 'NE' | 'NW' | 'SE' | 'SW';
@@ -13,7 +13,12 @@ export type GameEndReason =
   | 'threefold_repetition'
   | 'resignation'
   | 'draw_agreed'
-  | 'timeout';
+  | 'timeout'
+  | 'abandoned';
+
+export type RoomPhase = 'waiting' | 'playing' | 'finished' | 'cancelled';
+export type HostColorPreference = 'black' | 'white' | 'random';
+export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 
 export interface BoardDto {
   marbles: Record<string, PlayerColor>;
@@ -70,6 +75,55 @@ export interface GameSnapshotDto {
   status: GameStatusDto;
   clocks: ClockStateDto;
   rules: RulesDto;
+}
+
+export interface CreateRoomRequest {
+  displayName: string;
+  hostColor?: HostColorPreference;
+  boardType?: BoardType;
+  timePerPlayerSeconds?: number | null;
+  incrementSeconds?: number | null;
+  moveTimeSeconds?: number | null;
+  moveLimit?: number | null;
+}
+
+export interface RoomSeatDto {
+  playerId: string;
+  displayName: string;
+  color: PlayerColor;
+  isConnected: boolean;
+  disconnectedAtUtc: string | null;
+  graceExpiresAtUtc: string | null;
+}
+
+export interface DrawOfferDto {
+  offeredByPlayerId: string;
+  offeredByColor: PlayerColor;
+  offeredAtUtc: string;
+}
+
+export interface RoomEventDto {
+  id: string;
+  message: string;
+  timestampUtc: string;
+}
+
+export interface OnlineRoomSnapshot extends GameSnapshotDto {
+  roomCode: string;
+  phase: RoomPhase;
+  blackSeat: RoomSeatDto | null;
+  whiteSeat: RoomSeatDto | null;
+  pendingDrawOffer: DrawOfferDto | null;
+  rematchReadyPlayerIds: readonly string[];
+  events: readonly RoomEventDto[];
+}
+
+export interface RoomSummaryDto {
+  roomCode: string;
+  phase: RoomPhase;
+  boardType: BoardType;
+  hasOpenSeat: boolean;
+  hostDisplayName: string | null;
 }
 
 export interface OpeningPreviewDto {

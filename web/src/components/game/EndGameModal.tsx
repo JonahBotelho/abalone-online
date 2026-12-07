@@ -12,6 +12,10 @@ interface EndGameModalProps {
   humanSide: PlayerColor;
   snapshot: GameSnapshotDto;
   busy: boolean;
+  blackName?: string;
+  whiteName?: string;
+  rematchPending?: boolean;
+  opponentRematchReady?: boolean;
   onRematch: () => void;
   onNewGame: () => void;
   onExit: () => void;
@@ -22,6 +26,8 @@ function formatReason(
   winner: PlayerColor | null,
   mode: GameMode,
   humanSide: PlayerColor,
+  blackName: string,
+  whiteName: string,
 ): string {
   const winnerName =
     winner === null
@@ -30,9 +36,13 @@ function formatReason(
         ? winner === humanSide
           ? 'You win'
           : 'Sumito-Q wins'
-        : winner === 'black'
-          ? 'Black wins'
-          : 'White wins';
+        : mode === 'online'
+          ? winner === humanSide
+            ? 'You win'
+            : `${winner === 'black' ? blackName : whiteName} wins`
+          : winner === 'black'
+            ? 'Black wins'
+            : 'White wins';
   switch (reason) {
     case 'six_ejections':
       return `6 Marbles Ejected · ${winnerName}`;
@@ -40,6 +50,8 @@ function formatReason(
       return `Resignation · ${winnerName}`;
     case 'timeout':
       return `Clock Expired · ${winnerName}`;
+    case 'abandoned':
+      return `Opponent Disconnected · ${winnerName}`;
     case 'draw_agreed':
       return 'Game ended by mutual draw agreement';
     case 'threefold_repetition':
@@ -76,15 +88,20 @@ export function EndGameModal({
   humanSide,
   snapshot,
   busy,
+  blackName,
+  whiteName,
+  rematchPending = false,
+  opponentRematchReady = false,
   onRematch,
   onNewGame,
   onExit,
 }: EndGameModalProps) {
   const { status, board, moves } = snapshot;
+  const isPersonalMode = mode === 'local_ai' || mode === 'online';
   const title =
     status.state === 'draw'
       ? 'Draw'
-      : mode === 'local_ai'
+      : isPersonalMode
         ? status.winner === humanSide
           ? 'Victory'
           : 'Defeat'
@@ -92,11 +109,22 @@ export function EndGameModal({
           ? 'Black Wins'
           : 'White Wins';
 
-  const blackLabel = mode === 'local_ai' ? (humanSide === 'black' ? 'You' : 'Sumito-Q') : 'Black';
-  const whiteLabel = mode === 'local_ai' ? (humanSide === 'white' ? 'You' : 'Sumito-Q') : 'White';
+  const resolvedBlackLabel =
+    blackName ?? (mode === 'local_ai' ? (humanSide === 'black' ? 'You' : 'Sumito-Q') : 'Black');
+  const resolvedWhiteLabel =
+    whiteName ?? (mode === 'local_ai' ? (humanSide === 'white' ? 'You' : 'Sumito-Q') : 'White');
 
   const totalDuration = moves.reduce((sum, m) => sum + m.durationSeconds, 0);
   const avgMoveTime = moves.length > 0 ? totalDuration / moves.length : 0;
+
+  const rematchLabel =
+    mode === 'online'
+      ? rematchPending
+        ? 'Waiting for Opponent...'
+        : opponentRematchReady
+          ? 'Accept Rematch'
+          : 'Rematch'
+      : 'Rematch';
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="endgame-title">
@@ -119,19 +147,28 @@ export function EndGameModal({
           <h2 id="endgame-title" className="victory-title">
             {title}
           </h2>
-          <p className="victory-sub">{formatReason(status.reason, status.winner, mode, humanSide)}</p>
+          <p className="victory-sub">
+            {formatReason(
+              status.reason,
+              status.winner,
+              mode,
+              humanSide,
+              resolvedBlackLabel,
+              resolvedWhiteLabel,
+            )}
+          </p>
         </div>
 
         <div className="victory-score-bar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className="move-dot black" />
-            <strong>{blackLabel}</strong>
+            <strong>{resolvedBlackLabel}</strong>
           </div>
           <span className="victory-score-val">
             {board.blackCaptured} – {board.whiteCaptured}
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <strong>{whiteLabel}</strong>
+            <strong>{resolvedWhiteLabel}</strong>
             <span className="move-dot white" />
           </div>
         </div>
@@ -158,7 +195,9 @@ export function EndGameModal({
         <div className="victory-moves">
           <div className="victory-moves-header">
             <span>Move History</span>
-            <span>{moves.length} {moves.length === 1 ? 'move' : 'moves'}</span>
+            <span>
+              {moves.length} {moves.length === 1 ? 'move' : 'moves'}
+            </span>
           </div>
           {moves.length === 0 ? (
             <div className="victory-moves-empty">No moves played</div>
@@ -197,11 +236,16 @@ export function EndGameModal({
         </div>
 
         <div className="victory-actions">
-          <button type="button" className="btn-primary" disabled={busy} onClick={onRematch}>
-            Rematch
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={busy || rematchPending}
+            onClick={onRematch}
+          >
+            {rematchLabel}
           </button>
           <button type="button" className="btn-secondary" disabled={busy} onClick={onNewGame}>
-            New Game
+            {mode === 'online' ? 'Leave Room' : 'New Game'}
           </button>
         </div>
       </div>

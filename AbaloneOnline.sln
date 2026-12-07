@@ -10,6 +10,10 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Abalone.Api", "src\Abalone.
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Abalone.Api.Tests", "tests\src\Abalone.Api.Tests\Abalone.Api.Tests.csproj", "{6D985BF1-25D1-4641-B691-D9CF7CB0F738}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Abalone.Application", "src\Abalone.Application\Abalone.Application.csproj", "{24715704-64EA-4262-B6AB-A8CE0FBC2D93}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Abalone.Application.Tests", "tests\src\Abalone.Application.Tests\Abalone.Application.Tests.csproj", "{9EFF1AE5-46D5-4ADC-B12C-AA559B8902B0}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -32,5 +36,13 @@ Global
 		{6D985BF1-25D1-4641-B691-D9CF7CB0F738}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{6D985BF1-25D1-4641-B691-D9CF7CB0F738}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{6D985BF1-25D1-4641-B691-D9CF7CB0F738}.Release|Any CPU.Build.0 = Release|Any CPU
+		{24715704-64EA-4262-B6AB-A8CE0FBC2D93}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{24715704-64EA-4262-B6AB-A8CE0FBC2D93}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{24715704-64EA-4262-B6AB-A8CE0FBC2D93}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{24715704-64EA-4262-B6AB-A8CE0FBC2D93}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9EFF1AE5-46D5-4ADC-B12C-AA559B8902B0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9EFF1AE5-46D5-4ADC-B12C-AA559B8902B0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9EFF1AE5-46D5-4ADC-B12C-AA559B8902B0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9EFF1AE5-46D5-4ADC-B12C-AA559B8902B0}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

@@ -67,6 +67,12 @@ public sealed class GameState
         return Outcome = GameRules.Win(player.Opponent(), GameEndReason.Timeout);
     }
 
+    public GameOutcome ApplyAbandonment(PlayerColor player)
+    {
+        EnsureInProgress();
+        return Outcome = GameRules.Win(player.Opponent(), GameEndReason.Abandoned);
+    }
+
     private void EnsureInProgress()
     {
         if (Outcome.Status != GameStatus.InProgress)

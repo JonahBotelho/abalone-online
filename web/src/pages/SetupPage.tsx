@@ -1,12 +1,19 @@
-import { useMemo, useState } from 'react';
-import { Bot, Globe, Play, Users } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Bot, Globe, LogIn, Play, Plus, Users } from 'lucide-react';
 import { getOpeningBoardDto } from '../ai/wasmProtocol';
 import { HexBoard } from '../components/board/HexBoard';
+import {
+  getSavedDisplayName,
+  normalizeRoomCode,
+  saveDisplayName,
+} from '../realtime/playerIdentity';
 import type {
   AiDifficulty,
   BoardType,
   CreateDevGameRequest,
+  CreateRoomRequest,
   GameMode,
+  HostColorPreference,
   HumanSidePreference,
   WasmEngineInfo,
 } from '../types/game';
@@ -14,10 +21,13 @@ import type {
 interface SetupPageProps {
   initialMode: GameMode;
   initialConfig: CreateDevGameRequest;
+  initialRoomCode?: string;
   engineInfo: WasmEngineInfo | null;
   busy: boolean;
   error: string | null;
   onStartGame: (mode: GameMode, config: CreateDevGameRequest) => void;
+  onCreateOnlineRoom: (request: CreateRoomRequest) => void;
+  onJoinOnlineRoom: (roomCode: string, displayName: string) => void;
 }
 
 const BOARD_OPTIONS: { id: BoardType; label: string; description: string }[] = [
@@ -65,12 +75,15 @@ const INCREMENT_OPTIONS: number[] = [0, 3, 5, 10];
 export function SetupPage({
   initialMode,
   initialConfig,
+  initialRoomCode = '',
   engineInfo,
   busy,
   error,
   onStartGame,
+  onCreateOnlineRoom,
+  onJoinOnlineRoom,
 }: SetupPageProps) {
-  const [mode, setMode] = useState<GameMode>(initialMode);
+  const [mode, setMode] = useState<GameMode>(initialRoomCode ? 'online' : initialMode);
   const [boardType, setBoardType] = useState<BoardType>(initialConfig.boardType ?? 'standard');
   const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>(
     initialConfig.aiDifficulty ?? 'hard',
@@ -78,6 +91,9 @@ export function SetupPage({
   const [humanSide, setHumanSide] = useState<HumanSidePreference>(
     initialConfig.humanSide ?? 'black',
   );
+  const [hostColor, setHostColor] = useState<HostColorPreference>('black');
+  const [displayName, setDisplayName] = useState<string>(() => getSavedDisplayName());
+  const [joinCode, setJoinCode] = useState<string>(() => normalizeRoomCode(initialRoomCode));
   const [timePerPlayerSeconds, setTimePerPlayerSeconds] = useState<number | null>(
     initialConfig.timePerPlayerSeconds ?? 300,
   );
@@ -89,20 +105,44 @@ export function SetupPage({
   );
   const [moveLimit, setMoveLimit] = useState<number | null>(initialConfig.moveLimit ?? null);
 
+  useEffect(() => {
+    if (initialRoomCode) {
+      setMode('online');
+      setJoinCode(normalizeRoomCode(initialRoomCode));
+    }
+  }, [initialRoomCode]);
+
   const previewBoard = useMemo(() => getOpeningBoardDto(boardType), [boardType]);
   const activeBoardMeta =
     BOARD_OPTIONS.find((opt) => opt.id === boardType) ?? BOARD_OPTIONS[0];
 
   const engineBadge =
-    mode === 'local_pass_and_play'
-      ? 'Pass & Play'
-      : engineInfo
-        ? engineInfo.mode === 'mt'
-          ? `Sumito-Q · WASM MT (${engineInfo.maxThreads}T)`
-          : 'Sumito-Q · WASM ST'
-        : 'Sumito-Q · WASM';
+    mode === 'online'
+      ? 'Private Room · SignalR'
+      : mode === 'local_pass_and_play'
+        ? 'Pass & Play'
+        : engineInfo
+          ? engineInfo.mode === 'mt'
+            ? `Sumito-Q · WASM MT (${engineInfo.maxThreads}T)`
+            : 'Sumito-Q · WASM ST'
+          : 'Sumito-Q · WASM';
 
   function handleStart() {
+    if (mode === 'online') {
+      const savedName = saveDisplayName(displayName);
+      setDisplayName(savedName);
+      onCreateOnlineRoom({
+        displayName: savedName,
+        hostColor,
+        boardType,
+        timePerPlayerSeconds,
+        moveTimeSeconds,
+        incrementSeconds: timePerPlayerSeconds === null ? 0 : incrementSeconds,
+        moveLimit,
+      });
+      return;
+    }
+
     onStartGame(mode, {
       boardType,
       timePerPlayerSeconds,
@@ -113,6 +153,18 @@ export function SetupPage({
       ...(mode === 'local_ai' ? { aiDifficulty, humanSide } : {}),
     });
   }
+
+  function handleJoinSubmit() {
+    const normalized = normalizeRoomCode(joinCode);
+    if (!normalized) return;
+    const savedName = saveDisplayName(displayName);
+    setDisplayName(savedName);
+    onJoinOnlineRoom(normalized, savedName);
+  }
+
+  const previewFlipped =
+    (mode === 'local_ai' && humanSide === 'white') ||
+    (mode === 'online' && hostColor === 'white');
 
   return (
     <>
@@ -154,17 +206,21 @@ export function SetupPage({
 
             <button
               type="button"
-              className="mode-card upcoming"
-              disabled
-              title="SignalR multiplayer arrives in Stage 3"
+              className={`mode-card${mode === 'online' ? ' selected' : ''}`}
+              aria-pressed={mode === 'online'}
+              onClick={() => setMode('online')}
             >
-              <span className="mode-badge">Stage 3</span>
+              {mode === 'online' && (
+                <span className="mode-check" aria-hidden="true">
+                  ✓
+                </span>
+              )}
               <span className="mode-icon" aria-hidden="true">
-                <Globe size={20} strokeWidth={1.8} />
+                <Globe size={20} strokeWidth={1.9} />
               </span>
               <div>
                 <div className="mode-title">Online Player</div>
-                <div className="mode-sub">Ranked matchmaking or private invite room</div>
+                <div className="mode-sub">Create or join a live private invite room</div>
               </div>
             </button>
 
@@ -193,7 +249,7 @@ export function SetupPage({
         <div className="board-wrapper">
           <HexBoard
             board={previewBoard}
-            flipped={mode === 'local_ai' && humanSide === 'white'}
+            flipped={previewFlipped}
             interactive={false}
             preview
           />
@@ -206,17 +262,96 @@ export function SetupPage({
 
       <aside className="right-sidebar" aria-label="Match settings">
         <div className="sidebar-header">
-          <h2>Match Settings</h2>
+          <h2>{mode === 'online' ? 'Online Room' : 'Match Settings'}</h2>
           <span
             className="pill-badge"
             title={engineInfo?.fallbackReason ?? undefined}
-            data-wasm-mode={mode === 'local_ai' ? (engineInfo?.mode ?? 'loading') : 'api'}
+            data-wasm-mode={
+              mode === 'local_ai' ? (engineInfo?.mode ?? 'loading') : mode === 'online' ? 'signalr' : 'api'
+            }
           >
             {engineBadge}
           </span>
         </div>
 
         <div className="settings-body">
+          {mode === 'online' && (
+            <>
+              <div>
+                <div className="field-label">
+                  <label htmlFor="online-display-name">Display Name</label>
+                  <span className="field-hint">Shown to opponent</span>
+                </div>
+                <input
+                  id="online-display-name"
+                  type="text"
+                  className="text-input"
+                  maxLength={24}
+                  placeholder="Enter your name"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                />
+              </div>
+
+              <div className="join-room-card">
+                <div className="field-label" style={{ marginBottom: 6 }}>
+                  <label htmlFor="online-join-code">Join Existing Room</label>
+                  <span className="field-hint">6-character code</span>
+                </div>
+                <div className="join-room-row">
+                  <input
+                    id="online-join-code"
+                    type="text"
+                    className="text-input room-code-input"
+                    maxLength={12}
+                    placeholder="K7M4P2"
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(normalizeRoomCode(e.target.value))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && joinCode.trim()) {
+                        e.preventDefault();
+                        handleJoinSubmit();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary join-room-btn"
+                    disabled={busy || normalizeRoomCode(joinCode).length < 4}
+                    onClick={handleJoinSubmit}
+                  >
+                    <LogIn size={14} />
+                    Join
+                  </button>
+                </div>
+              </div>
+
+              <div className="settings-divider">
+                <span>Or create private room</span>
+              </div>
+
+              <div>
+                <div className="field-label">
+                  <span>Host Color</span>
+                  <span className="field-hint">Black moves first</span>
+                </div>
+                <div className="seg seg-3">
+                  {SIDE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`seg-item${hostColor === opt.id ? ' active' : ''}`}
+                      onClick={() => setHostColor(opt.id)}
+                    >
+                      {opt.dot && <span className={`move-dot ${opt.dot}`} />}
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
           {mode === 'local_ai' && (
             <>
               <div>
@@ -373,8 +508,17 @@ export function SetupPage({
             disabled={busy}
             onClick={handleStart}
           >
-            <Play size={16} fill="currentColor" />
-            {busy ? 'Starting...' : 'Start Game'}
+            {mode === 'online' ? (
+              <>
+                <Plus size={16} strokeWidth={2.4} />
+                {busy ? 'Creating Room...' : 'Create Private Room'}
+              </>
+            ) : (
+              <>
+                <Play size={16} fill="currentColor" />
+                {busy ? 'Starting...' : 'Start Game'}
+              </>
+            )}
           </button>
         </div>
       </aside>

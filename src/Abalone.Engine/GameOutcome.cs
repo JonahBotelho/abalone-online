@@ -10,7 +10,8 @@ public enum GameEndReason
     ThreefoldRepetition,
     Resignation,
     DrawAgreed,
-    Timeout
+    Timeout,
+    Abandoned
 }
 
 public sealed record GameOutcome(GameStatus Status, GameEndReason Reason);

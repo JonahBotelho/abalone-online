@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AiDifficulty, BoardType, GameMode, GameSnapshotDto, WasmEngineInfo } from '../../types/game';
+import { Check, Copy } from 'lucide-react';
+import type {
+  AiDifficulty,
+  BoardType,
+  ConnectionState,
+  GameMode,
+  GameSnapshotDto,
+  OnlineRoomSnapshot,
+  WasmEngineInfo,
+} from '../../types/game';
 
 interface MoveSidebarProps {
   mode: GameMode;
@@ -7,6 +16,10 @@ interface MoveSidebarProps {
   engineInfo: WasmEngineInfo | null;
   snapshot: GameSnapshotDto;
   busy: boolean;
+  onlineRoom?: OnlineRoomSnapshot | null;
+  connectionState?: ConnectionState;
+  pendingDrawOfferedByMe?: boolean;
+  pendingDrawOfferedByOpponent?: boolean;
   onFlip: () => void;
   onOfferDraw: () => void;
   onResign: () => void;
@@ -23,20 +36,32 @@ function boardTypeLabel(boardType: BoardType): string {
   }
 }
 
+function formatEventTime(timestampUtc: string): string {
+  const date = new Date(timestampUtc);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
 export function MoveSidebar({
   mode,
   aiDifficulty,
   engineInfo,
   snapshot,
   busy,
+  onlineRoom = null,
+  connectionState = 'disconnected',
+  pendingDrawOfferedByMe = false,
+  pendingDrawOfferedByOpponent = false,
   onFlip,
   onOfferDraw,
   onResign,
 }: MoveSidebarProps) {
   const [activeTab, setActiveTab] = useState<'moves' | 'info'>('moves');
   const [confirmDraw, setConfirmDraw] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const isOver = snapshot.status.state !== 'in_progress';
+  const isOnline = mode === 'online';
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -59,6 +84,10 @@ export function MoveSidebar({
       : `${Math.round(snapshot.clocks.timePerPlayerSeconds / 60)}m + ${snapshot.clocks.incrementSeconds}s`;
 
   function handleDrawClick() {
+    if (isOnline) {
+      onOfferDraw();
+      return;
+    }
     if (confirmDraw) {
       setConfirmDraw(false);
       onOfferDraw();
@@ -66,6 +95,33 @@ export function MoveSidebar({
       setConfirmDraw(true);
     }
   }
+
+  function handleCopyRoomLink() {
+    if (!onlineRoom) return;
+    const url = `${window.location.origin}/room/${onlineRoom.roomCode}`;
+    void navigator.clipboard
+      ?.writeText(url)
+      .then(() => {
+        setCopiedCode(true);
+        window.setTimeout(() => setCopiedCode(false), 1800);
+      })
+      .catch(() => {});
+  }
+
+  const drawButtonLabel = isOnline
+    ? pendingDrawOfferedByMe
+      ? 'Draw Offered'
+      : pendingDrawOfferedByOpponent
+        ? 'Draw Pending'
+        : 'Offer Draw'
+    : confirmDraw
+      ? 'Confirm Draw?'
+      : 'Offer Draw';
+
+  const drawDisabled =
+    isOver ||
+    busy ||
+    (isOnline && (pendingDrawOfferedByMe || pendingDrawOfferedByOpponent || connectionState !== 'connected'));
 
   return (
     <aside className="right-sidebar" aria-label="Game panel">
@@ -88,6 +144,17 @@ export function MoveSidebar({
         >
           Match Info
         </button>
+        {isOnline && onlineRoom && (
+          <button
+            type="button"
+            className="room-code-chip"
+            onClick={handleCopyRoomLink}
+            title="Copy room invite link"
+          >
+            {copiedCode ? <Check size={12} /> : <Copy size={12} />}
+            <span>{copiedCode ? 'Copied' : onlineRoom.roomCode}</span>
+          </button>
+        )}
       </div>
 
       {activeTab === 'moves' ? (
@@ -162,7 +229,9 @@ export function MoveSidebar({
               <div className="info-v">
                 {mode === 'local_ai'
                   ? `vs Bot (${aiDifficulty.charAt(0).toUpperCase() + aiDifficulty.slice(1)})`
-                  : 'Pass & Play'}
+                  : mode === 'online'
+                    ? 'Online Private'
+                    : 'Pass & Play'}
               </div>
             </div>
             {mode === 'local_ai' && engineInfo && (
@@ -173,7 +242,43 @@ export function MoveSidebar({
                 </div>
               </div>
             )}
+            {isOnline && onlineRoom && (
+              <>
+                <div className="info-tile">
+                  <div className="info-k">Room Code</div>
+                  <div className="info-v">{onlineRoom.roomCode}</div>
+                </div>
+                <div className="info-tile">
+                  <div className="info-k">Connection</div>
+                  <div className="info-v">
+                    {connectionState === 'connected'
+                      ? 'Live'
+                      : connectionState === 'reconnecting'
+                        ? 'Reconnecting'
+                        : 'Offline'}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
+
+          {isOnline && onlineRoom && (
+            <div className="room-events-card">
+              <div className="room-events-header">Room Events</div>
+              {onlineRoom.events.length === 0 ? (
+                <div className="room-events-empty">No events yet.</div>
+              ) : (
+                <ul className="room-events-list">
+                  {onlineRoom.events.slice(-8).reverse().map((ev) => (
+                    <li key={ev.id} className="room-event-item">
+                      <span>{ev.message}</span>
+                      <time>{formatEventTime(ev.timestampUtc)}</time>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           <div className="guide-box">
             <strong>Controls</strong>
@@ -195,15 +300,15 @@ export function MoveSidebar({
           <button
             type="button"
             className="btn-secondary"
-            disabled={isOver || busy}
+            disabled={drawDisabled}
             onClick={handleDrawClick}
           >
-            {confirmDraw ? 'Confirm Draw?' : 'Offer Draw'}
+            {drawButtonLabel}
           </button>
           <button
             type="button"
             className="btn-danger"
-            disabled={isOver || busy}
+            disabled={isOver || busy || (isOnline && connectionState !== 'connected')}
             onClick={() => {
               setConfirmDraw(false);
               onResign();

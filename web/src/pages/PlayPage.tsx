@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Flag } from 'lucide-react';
+import { AlertTriangle, Flag, Handshake, WifiOff } from 'lucide-react';
 import { getMovesForSelection, toggleMarbleSelection } from '../board/selection';
 import { HexBoard } from '../components/board/HexBoard';
 import { EndGameModal } from '../components/game/EndGameModal';
 import { MoveSidebar } from '../components/game/MoveSidebar';
-import { PlayerBar } from '../components/game/PlayerBar';
+import { formatClock, PlayerBar } from '../components/game/PlayerBar';
 import type {
   AiDifficulty,
+  ConnectionState,
   GameMode,
   GameSnapshotDto,
   LegalMoveDto,
+  OnlineRoomSnapshot,
   PlayerColor,
   WasmEngineInfo,
 } from '../types/game';
@@ -24,10 +26,14 @@ interface PlayPageProps {
   engineInfo: WasmEngineInfo | null;
   busy: boolean;
   error: string | null;
+  onlineRoom?: OnlineRoomSnapshot | null;
+  playerId?: string;
+  connectionState?: ConnectionState;
   onSubmitMove: (move: LegalMoveDto) => void;
   onSyncTimeout: () => void;
   onResign: () => void;
   onOfferDraw: () => void;
+  onRespondDraw?: (accept: boolean) => void;
   onRematch: () => void;
   onNewGame: () => void;
 }
@@ -46,15 +52,21 @@ export function PlayPage({
   engineInfo,
   busy,
   error,
+  onlineRoom = null,
+  playerId = '',
+  connectionState = 'connected',
   onSubmitMove,
   onSyncTimeout,
   onResign,
   onOfferDraw,
+  onRespondDraw,
   onRematch,
   onNewGame,
 }: PlayPageProps) {
   const [selectedMarbles, setSelectedMarbles] = useState<string[]>([]);
-  const [flipped, setFlipped] = useState(() => mode === 'local_ai' && humanSide === 'white');
+  const [flipped, setFlipped] = useState(
+    () => (mode === 'local_ai' || mode === 'online') && humanSide === 'white',
+  );
   const [modalDismissed, setModalDismissed] = useState(false);
   const [resignConfirmOpen, setResignConfirmOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -62,8 +74,23 @@ export function PlayPage({
 
   const isGameOver = snapshot.status.state !== 'in_progress';
   const isAiMode = mode === 'local_ai';
+  const isOnline = mode === 'online';
   const isAiTurn = isAiMode && snapshot.board.sideToMove !== humanSide;
-  const boardInteractive = !busy && !aiThinking && !isGameOver && !isAiTurn;
+  const isMyOnlineTurn = !isOnline || snapshot.board.sideToMove === humanSide;
+  const boardInteractive =
+    !busy &&
+    !aiThinking &&
+    !isGameOver &&
+    !isAiTurn &&
+    (!isOnline || (isMyOnlineTurn && connectionState === 'connected'));
+
+  const opponentSeat = isOnline
+    ? humanSide === 'black'
+      ? onlineRoom?.whiteSeat ?? null
+      : onlineRoom?.blackSeat ?? null
+    : null;
+  const opponentDisconnected =
+    isOnline && !isGameOver && opponentSeat !== null && !opponentSeat.isConnected;
 
   // Reset selection whenever the turn or game changes
   useEffect(() => {
@@ -71,9 +98,9 @@ export function PlayPage({
     timeoutSyncedRef.current = false;
   }, [snapshot.gameId, snapshot.board.turnNumber]);
 
-  // Auto-orient board so human side starts at the bottom in vs Bot games
+  // Auto-orient board so local player's color starts at the bottom in vs Bot & Online games
   useEffect(() => {
-    setFlipped(mode === 'local_ai' && humanSide === 'white');
+    setFlipped((mode === 'local_ai' || mode === 'online') && humanSide === 'white');
     setModalDismissed(false);
     setResignConfirmOpen(false);
   }, [snapshot.gameId, mode, humanSide]);
@@ -100,19 +127,19 @@ export function PlayPage({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [resignConfirmOpen]);
 
-  // Live clock ticker
+  // Live clock ticker (also ticks when opponent disconnect grace countdown is active)
   const hasAnyTimer =
     snapshot.clocks.timePerPlayerSeconds !== null ||
     (snapshot.clocks.moveTimeSeconds !== null && snapshot.clocks.moveTimeSeconds !== undefined);
 
   useEffect(() => {
-    if (isGameOver || !hasAnyTimer) {
+    if (isGameOver || (!hasAnyTimer && !opponentDisconnected)) {
       return;
     }
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 100);
     return () => window.clearInterval(id);
-  }, [isGameOver, hasAnyTimer, snapshot.clocks.activeTurnStartedAtUtc]);
+  }, [isGameOver, hasAnyTimer, opponentDisconnected, snapshot.clocks.activeTurnStartedAtUtc]);
 
   const { blackClock, whiteClock, moveClock } = useMemo(() => {
     const baseBlack = snapshot.clocks.blackRemainingSeconds;
@@ -140,9 +167,16 @@ export function PlayPage({
     };
   }, [snapshot, isGameOver, hasAnyTimer, nowMs]);
 
-  // Sync timeout when active total clock OR per-move clock hits 0
+  const graceRemainingSeconds = useMemo(() => {
+    if (!opponentDisconnected || !opponentSeat?.graceExpiresAtUtc) {
+      return null;
+    }
+    return Math.max(0, (Date.parse(opponentSeat.graceExpiresAtUtc) - nowMs) / 1000);
+  }, [opponentDisconnected, opponentSeat?.graceExpiresAtUtc, nowMs]);
+
+  // Sync timeout when active total clock OR per-move clock hits 0 (local modes; online uses server TurnTimeoutWorker)
   useEffect(() => {
-    if (isGameOver || timeoutSyncedRef.current) {
+    if (isOnline || isGameOver || timeoutSyncedRef.current) {
       return;
     }
     const activeRemaining = snapshot.board.sideToMove === 'black' ? blackClock : whiteClock;
@@ -150,7 +184,7 @@ export function PlayPage({
       timeoutSyncedRef.current = true;
       onSyncTimeout();
     }
-  }, [isGameOver, snapshot.board.sideToMove, blackClock, whiteClock, moveClock, onSyncTimeout]);
+  }, [isOnline, isGameOver, snapshot.board.sideToMove, blackClock, whiteClock, moveClock, onSyncTimeout]);
 
   const matchingMoves = useMemo(
     () => getMovesForSelection(snapshot.legalMoves, selectedMarbles),
@@ -171,7 +205,15 @@ export function PlayPage({
   const topColor: PlayerColor = flipped ? 'black' : 'white';
   const bottomColor: PlayerColor = flipped ? 'white' : 'black';
 
+  const blackOnlineName = onlineRoom?.blackSeat?.displayName ?? 'Black';
+  const whiteOnlineName = onlineRoom?.whiteSeat?.displayName ?? 'White';
+
   function playerLabel(color: PlayerColor): string {
+    if (isOnline) {
+      const seat = color === 'black' ? onlineRoom?.blackSeat : onlineRoom?.whiteSeat;
+      const baseName = seat?.displayName ?? (color === 'black' ? 'Black' : 'White');
+      return color === humanSide ? `${baseName} (You)` : baseName;
+    }
     if (!isAiMode) {
       return color === 'black' ? 'Black' : 'White';
     }
@@ -180,6 +222,16 @@ export function PlayPage({
 
   function playerProps(color: PlayerColor) {
     const isActive = snapshot.board.sideToMove === color;
+    const seat = isOnline
+      ? color === 'black'
+        ? onlineRoom?.blackSeat ?? null
+        : onlineRoom?.whiteSeat ?? null
+      : null;
+    const seatConnected = isOnline
+      ? color === humanSide
+        ? connectionState === 'connected'
+        : seat?.isConnected ?? false
+      : true;
     return {
       color,
       label: playerLabel(color),
@@ -189,19 +241,37 @@ export function PlayPage({
       isActive,
       isGameOver,
       isThinking: isAiMode && isActive && color !== humanSide && aiThinking,
+      isOnline,
+      isConnected: seatConnected,
+      isReconnecting: isOnline && !seatConnected,
     };
   }
 
-  const resigningName = isAiMode
-    ? 'You'
-    : snapshot.board.sideToMove === 'black'
-      ? 'Black'
-      : 'White';
-  const opponentName = isAiMode
-    ? 'Sumito-Q'
-    : snapshot.board.sideToMove === 'black'
-      ? 'White'
-      : 'Black';
+  const normalizedPlayerId = playerId.toLowerCase();
+  const pendingDraw = isOnline ? onlineRoom?.pendingDrawOffer ?? null : null;
+  const pendingDrawOfferedByMe =
+    pendingDraw !== null && pendingDraw.offeredByPlayerId.toLowerCase() === normalizedPlayerId;
+  const pendingDrawOfferedByOpponent =
+    pendingDraw !== null && pendingDraw.offeredByPlayerId.toLowerCase() !== normalizedPlayerId;
+
+  const rematchReadySet = new Set(
+    (onlineRoom?.rematchReadyPlayerIds ?? []).map((id) => id.toLowerCase()),
+  );
+  const rematchPending = isOnline && rematchReadySet.has(normalizedPlayerId);
+  const opponentRematchReady =
+    isOnline &&
+    opponentSeat !== null &&
+    rematchReadySet.has(opponentSeat.playerId.toLowerCase());
+
+  const resigningName =
+    isAiMode || isOnline ? 'You' : snapshot.board.sideToMove === 'black' ? 'Black' : 'White';
+  const opponentName = isOnline
+    ? opponentSeat?.displayName ?? 'Opponent'
+    : isAiMode
+      ? 'Sumito-Q'
+      : snapshot.board.sideToMove === 'black'
+        ? 'White'
+        : 'Black';
 
   return (
     <>
@@ -209,6 +279,28 @@ export function PlayPage({
         {error && (
           <div className="error-banner" role="alert">
             <span>{error}</span>
+          </div>
+        )}
+
+        {isOnline && connectionState === 'reconnecting' && !isGameOver && (
+          <div className="status-banner info" role="status">
+            <WifiOff size={15} />
+            <span>Connection interrupted · Reconnecting to room...</span>
+          </div>
+        )}
+
+        {opponentDisconnected && (
+          <div className="status-banner warning" role="status" data-testid="opponent-disconnect-banner">
+            <AlertTriangle size={15} />
+            <span>
+              <strong>{opponentSeat?.displayName ?? 'Opponent'}</strong> disconnected · Waiting to
+              reconnect
+              {graceRemainingSeconds !== null && (
+                <>
+                  {' · '}Forfeit in <strong>{formatClock(graceRemainingSeconds)}</strong>
+                </>
+              )}
+            </span>
           </div>
         )}
 
@@ -245,6 +337,11 @@ export function PlayPage({
                 <span className="thinking-dot" aria-hidden="true" />
                 Sumito-Q is thinking...
               </span>
+            ) : isOnline && !isMyOnlineTurn ? (
+              <span className="thinking-status">
+                <span className="thinking-dot" aria-hidden="true" />
+                Waiting for {opponentSeat?.displayName ?? 'opponent'} to move...
+              </span>
             ) : selectedMarbles.length > 0 ? (
               <>
                 <span>
@@ -261,13 +358,42 @@ export function PlayPage({
               </>
             ) : (
               <span>
-                {isAiMode
+                {isAiMode || isOnline
                   ? 'Your turn · Click 1–3 aligned marbles'
                   : `${snapshot.board.sideToMove === 'black' ? 'Black' : 'White'} to move · Click 1–3 aligned marbles`}
               </span>
             )}
           </div>
         </div>
+
+        {pendingDrawOfferedByOpponent && !isGameOver && onRespondDraw && (
+          <div className="draw-offer-bar" role="status" data-testid="incoming-draw-offer">
+            <div className="draw-offer-copy">
+              <Handshake size={16} />
+              <span>
+                <strong>{opponentSeat?.displayName ?? 'Opponent'}</strong> offered a draw
+              </span>
+            </div>
+            <div className="draw-offer-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy}
+                onClick={() => onRespondDraw(false)}
+              >
+                Decline
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy}
+                onClick={() => onRespondDraw(true)}
+              >
+                Accept Draw
+              </button>
+            </div>
+          </div>
+        )}
 
         <PlayerBar {...playerProps(bottomColor)} />
 
@@ -326,6 +452,10 @@ export function PlayPage({
             humanSide={humanSide}
             snapshot={snapshot}
             busy={busy}
+            blackName={isOnline ? blackOnlineName : undefined}
+            whiteName={isOnline ? whiteOnlineName : undefined}
+            rematchPending={rematchPending}
+            opponentRematchReady={opponentRematchReady}
             onRematch={onRematch}
             onNewGame={onNewGame}
             onExit={() => setModalDismissed(true)}
@@ -339,6 +469,10 @@ export function PlayPage({
         engineInfo={engineInfo}
         snapshot={snapshot}
         busy={busy}
+        onlineRoom={onlineRoom}
+        connectionState={connectionState}
+        pendingDrawOfferedByMe={pendingDrawOfferedByMe}
+        pendingDrawOfferedByOpponent={pendingDrawOfferedByOpponent}
         onFlip={() => setFlipped((f) => !f)}
         onOfferDraw={onOfferDraw}
         onResign={() => setResignConfirmOpen(true)}
