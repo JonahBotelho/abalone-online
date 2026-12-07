@@ -1,0 +1,36 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Abalone.Engine", "src\Abalone.Engine\Abalone.Engine.csproj", "{25023FC6-8B8D-45BB-B3D8-B1845CF151A2}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Abalone.Engine.Tests", "tests\src\Abalone.Engine.Tests\Abalone.Engine.Tests.csproj", "{9593ECBF-9CA3-47BA-AC17-A1F386EEE0AA}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Abalone.Api", "src\Abalone.Api\Abalone.Api.csproj", "{9DAE3F13-E9F0-400D-8466-C0C54B76873C}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Abalone.Api.Tests", "tests\src\Abalone.Api.Tests\Abalone.Api.Tests.csproj", "{6D985BF1-25D1-4641-B691-D9CF7CB0F738}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{25023FC6-8B8D-45BB-B3D8-B1845CF151A2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{25023FC6-8B8D-45BB-B3D8-B1845CF151A2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{25023FC6-8B8D-45BB-B3D8-B1845CF151A2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{25023FC6-8B8D-45BB-B3D8-B1845CF151A2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9593ECBF-9CA3-47BA-AC17-A1F386EEE0AA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9593ECBF-9CA3-47BA-AC17-A1F386EEE0AA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9593ECBF-9CA3-47BA-AC17-A1F386EEE0AA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9593ECBF-9CA3-47BA-AC17-A1F386EEE0AA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9DAE3F13-E9F0-400D-8466-C0C54B76873C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9DAE3F13-E9F0-400D-8466-C0C54B76873C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9DAE3F13-E9F0-400D-8466-C0C54B76873C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9DAE3F13-E9F0-400D-8466-C0C54B76873C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6D985BF1-25D1-4641-B691-D9CF7CB0F738}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6D985BF1-25D1-4641-B691-D9CF7CB0F738}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6D985BF1-25D1-4641-B691-D9CF7CB0F738}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6D985BF1-25D1-4641-B691-D9CF7CB0F738}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

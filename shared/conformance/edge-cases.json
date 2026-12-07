@@ -1,0 +1,436 @@
+[
+  {
+    "id": "single_step",
+    "position": {
+      "black": ["e5"],
+      "white": ["i9"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "1:e5e6",
+    "expected": {
+      "move": {
+        "kind": "Inline",
+        "direction": "E",
+        "marbles": ["e5"],
+        "targets": ["e6"],
+        "pushedMarbles": [],
+        "ejectedMarble": null
+      },
+      "position": {
+        "black": ["e6"],
+        "white": ["i9"],
+        "sideToMove": "White",
+        "blackCaptured": 0,
+        "whiteCaptured": 0,
+        "turnNumber": 1
+      },
+      "status": "InProgress",
+      "endReason": "None"
+    }
+  },
+  {
+    "id": "three_marble_inline",
+    "position": {
+      "black": ["f7", "g7", "h7"],
+      "white": ["a1"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "3:h7e7",
+    "expected": {
+      "move": {
+        "kind": "Inline",
+        "direction": "SE",
+        "marbles": ["h7", "g7", "f7"],
+        "targets": ["g7", "f7", "e7"],
+        "pushedMarbles": [],
+        "ejectedMarble": null
+      },
+      "position": {
+        "black": ["e7", "f7", "g7"],
+        "white": ["a1"],
+        "sideToMove": "White",
+        "blackCaptured": 0,
+        "whiteCaptured": 0,
+        "turnNumber": 1
+      },
+      "status": "InProgress",
+      "endReason": "None"
+    }
+  },
+  {
+    "id": "three_marble_broadside",
+    "position": {
+      "black": ["c3", "c4", "c5"],
+      "white": ["i9"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "3:c3-c5>NW",
+    "expected": {
+      "move": {
+        "kind": "Broadside",
+        "direction": "NW",
+        "marbles": ["c3", "c4", "c5"],
+        "targets": ["d3", "d4", "d5"],
+        "pushedMarbles": [],
+        "ejectedMarble": null
+      },
+      "position": {
+        "black": ["d3", "d4", "d5"],
+        "white": ["i9"],
+        "sideToMove": "White",
+        "blackCaptured": 0,
+        "whiteCaptured": 0,
+        "turnNumber": 1
+      },
+      "status": "InProgress",
+      "endReason": "None"
+    }
+  },
+  {
+    "id": "two_against_one_sumito",
+    "position": {
+      "black": ["e4", "e5"],
+      "white": ["e6"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "2:e4e6*",
+    "expected": {
+      "move": {
+        "kind": "Sumito",
+        "direction": "E",
+        "marbles": ["e4", "e5"],
+        "targets": ["e5", "e6"],
+        "pushedMarbles": ["e6"],
+        "ejectedMarble": null
+      },
+      "position": {
+        "black": ["e5", "e6"],
+        "white": ["e7"],
+        "sideToMove": "White",
+        "blackCaptured": 0,
+        "whiteCaptured": 0,
+        "turnNumber": 1
+      },
+      "status": "InProgress",
+      "endReason": "None"
+    }
+  },
+  {
+    "id": "three_against_two_sumito",
+    "position": {
+      "black": ["e3", "e4", "e5"],
+      "white": ["e6", "e7"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "3:e3e6*",
+    "expected": {
+      "move": {
+        "kind": "Sumito",
+        "direction": "E",
+        "marbles": ["e3", "e4", "e5"],
+        "targets": ["e4", "e5", "e6"],
+        "pushedMarbles": ["e6", "e7"],
+        "ejectedMarble": null
+      },
+      "position": {
+        "black": ["e4", "e5", "e6"],
+        "white": ["e7", "e8"],
+        "sideToMove": "White",
+        "blackCaptured": 0,
+        "whiteCaptured": 0,
+        "turnNumber": 1
+      },
+      "status": "InProgress",
+      "endReason": "None"
+    }
+  },
+  {
+    "id": "equal_push_is_illegal",
+    "position": {
+      "black": ["e4", "e5"],
+      "white": ["e6", "e7"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "2:e4e6*",
+    "expected": null
+  },
+  {
+    "id": "push_blocked_by_friendly_marble",
+    "position": {
+      "black": ["e3", "e4", "e5", "e7"],
+      "white": ["e6"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "3:e3e6*",
+    "expected": null
+  },
+  {
+    "id": "edge_ejection",
+    "position": {
+      "black": ["e7", "e8"],
+      "white": ["e9"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "2:e7e9*",
+    "expected": {
+      "move": {
+        "kind": "Ejection",
+        "direction": "E",
+        "marbles": ["e7", "e8"],
+        "targets": ["e8", "e9"],
+        "pushedMarbles": ["e9"],
+        "ejectedMarble": "e9"
+      },
+      "position": {
+        "black": ["e8", "e9"],
+        "white": [],
+        "sideToMove": "White",
+        "blackCaptured": 1,
+        "whiteCaptured": 0,
+        "turnNumber": 1
+      },
+      "status": "InProgress",
+      "endReason": "None"
+    }
+  },
+  {
+    "id": "sixth_ejection_wins",
+    "position": {
+      "black": ["e5", "e6", "e7"],
+      "white": ["a1", "e8", "e9"],
+      "sideToMove": "Black",
+      "blackCaptured": 5,
+      "whiteCaptured": 2,
+      "turnNumber": 31
+    },
+    "notation": "3:e5e8*",
+    "expected": {
+      "move": {
+        "kind": "Ejection",
+        "direction": "E",
+        "marbles": ["e5", "e6", "e7"],
+        "targets": ["e6", "e7", "e8"],
+        "pushedMarbles": ["e8", "e9"],
+        "ejectedMarble": "e9"
+      },
+      "position": {
+        "black": ["e6", "e7", "e8"],
+        "white": ["a1", "e9"],
+        "sideToMove": "White",
+        "blackCaptured": 6,
+        "whiteCaptured": 2,
+        "turnNumber": 32
+      },
+      "status": "BlackWon",
+      "endReason": "SixEjections"
+    }
+  },
+  {
+    "id": "single_self_ejection_is_illegal",
+    "position": {
+      "black": ["e9"],
+      "white": ["a1"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "1:e9e10",
+    "expected": null
+  },
+  {
+    "id": "group_self_ejection_is_illegal",
+    "position": {
+      "black": ["e7", "e8", "e9"],
+      "white": ["a1"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "3:e7e10",
+    "expected": null
+  },
+  {
+    "id": "three_against_one_sumito_westward",
+    "position": {
+      "black": ["e5", "e6", "e7"],
+      "white": ["e4"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "3:e7e4*",
+    "expected": {
+      "move": {
+        "kind": "Sumito",
+        "direction": "W",
+        "marbles": ["e7", "e6", "e5"],
+        "targets": ["e6", "e5", "e4"],
+        "pushedMarbles": ["e4"],
+        "ejectedMarble": null
+      },
+      "position": {
+        "black": ["e4", "e5", "e6"],
+        "white": ["e3"],
+        "sideToMove": "White",
+        "blackCaptured": 0,
+        "whiteCaptured": 0,
+        "turnNumber": 1
+      },
+      "status": "InProgress",
+      "endReason": "None"
+    }
+  },
+  {
+    "id": "white_ejection",
+    "position": {
+      "black": ["e1", "i9"],
+      "white": ["e2", "e3"],
+      "sideToMove": "White",
+      "blackCaptured": 2,
+      "whiteCaptured": 4,
+      "turnNumber": 11
+    },
+    "notation": "2:e3e1*",
+    "expected": {
+      "move": {
+        "kind": "Ejection",
+        "direction": "W",
+        "marbles": ["e3", "e2"],
+        "targets": ["e2", "e1"],
+        "pushedMarbles": ["e1"],
+        "ejectedMarble": "e1"
+      },
+      "position": {
+        "black": ["i9"],
+        "white": ["e1", "e2"],
+        "sideToMove": "Black",
+        "blackCaptured": 2,
+        "whiteCaptured": 5,
+        "turnNumber": 12
+      },
+      "status": "InProgress",
+      "endReason": "None"
+    }
+  },
+  {
+    "id": "broadside_cannot_push",
+    "position": {
+      "black": ["c3", "c4", "c5"],
+      "white": ["d4"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "3:c3-c5>NW",
+    "expected": null
+  },
+  {
+    "id": "broadside_cannot_leave_board",
+    "position": {
+      "black": ["a1", "a2"],
+      "white": ["i9"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "notation": "2:a1-a2>SE",
+    "expected": null
+  },
+  {
+    "id": "third_occurrence_draws",
+    "position": {
+      "black": ["e5"],
+      "white": ["a1"],
+      "sideToMove": "Black",
+      "blackCaptured": 0,
+      "whiteCaptured": 0,
+      "turnNumber": 0
+    },
+    "setupMoves": ["1:e5e6", "1:a1a2", "1:e6e5", "1:a2a1", "1:e5e6", "1:a1a2", "1:e6e5"],
+    "notation": "1:a2a1",
+    "expected": {
+      "move": {
+        "kind": "Inline",
+        "direction": "W",
+        "marbles": ["a2"],
+        "targets": ["a1"],
+        "pushedMarbles": [],
+        "ejectedMarble": null
+      },
+      "position": {
+        "black": ["e5"],
+        "white": ["a1"],
+        "sideToMove": "Black",
+        "blackCaptured": 0,
+        "whiteCaptured": 0,
+        "turnNumber": 8
+      },
+      "status": "Draw",
+      "endReason": "ThreefoldRepetition"
+    }
+  },
+  {
+    "id": "move_limit_draws_when_captures_are_tied",
+    "position": {
+      "black": ["e5"],
+      "white": ["a1"],
+      "sideToMove": "Black",
+      "blackCaptured": 2,
+      "whiteCaptured": 2,
+      "turnNumber": 9
+    },
+    "rules": {
+      "moveLimit": 10
+    },
+    "notation": "1:e5e6",
+    "expected": {
+      "move": {
+        "kind": "Inline",
+        "direction": "E",
+        "marbles": ["e5"],
+        "targets": ["e6"],
+        "pushedMarbles": [],
+        "ejectedMarble": null
+      },
+      "position": {
+        "black": ["e6"],
+        "white": ["a1"],
+        "sideToMove": "White",
+        "blackCaptured": 2,
+        "whiteCaptured": 2,
+        "turnNumber": 10
+      },
+      "status": "Draw",
+      "endReason": "MoveLimit"
+    }
+  }
+]

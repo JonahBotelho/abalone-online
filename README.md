@@ -16,6 +16,32 @@ A browser-based implementation of the turn-based strategy board game **Abalone**
 - **Testing:** xUnit, Testcontainers, Vitest, Playwright
 - **Deployment:** Render Blueprint (`render.yaml`) — Static Site for `web/` and Docker Web Service for `src/`
 
+## Local Development (Stage 1)
+
+Stage 1 implements the pure C# rules engine (`src/Abalone.Engine`), canonical conformance fixtures (`shared/conformance/`), an in-memory pass-and-play dev API (`src/Abalone.Api`), and the interactive React + SVG board UI (`web/`).
+
+### Run Locally
+
+1. Start the ASP.NET Core dev API (`http://localhost:5180`):
+   ```powershell
+   dotnet run --project src/Abalone.Api
+   ```
+2. Install frontend dependencies (first time) and start the Vite dev server (`http://localhost:5173`, with `COOP`/`COEP` headers and `/api` proxy enabled):
+   ```powershell
+   npm.cmd --prefix web install
+   npm.cmd --prefix web run dev
+   ```
+
+### Run Tests & Build
+
+```powershell
+dotnet test AbaloneOnline.sln
+npm.cmd --prefix web test
+npm.cmd --prefix web run build
+```
+
+*(On Windows PowerShell with restricted script execution policies, invoke `npm.cmd` rather than `npm`.)*
+
 ## Planned Repository Layout
 
 ```text

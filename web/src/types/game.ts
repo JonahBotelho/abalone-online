@@ -1,0 +1,89 @@
+export type PlayerColor = 'black' | 'white';
+export type BoardType = 'standard' | 'belgian_daisy' | 'german_daisy';
+export type HexDirection = 'E' | 'W' | 'NE' | 'NW' | 'SE' | 'SW';
+export type MoveKind = 'inline' | 'broadside' | 'sumito' | 'ejection';
+export type GameStatusState = 'in_progress' | 'black_won' | 'white_won' | 'draw';
+export type GameEndReason =
+  | 'none'
+  | 'six_ejections'
+  | 'move_limit'
+  | 'threefold_repetition'
+  | 'resignation'
+  | 'draw_agreed'
+  | 'timeout';
+
+export interface BoardDto {
+  marbles: Record<string, PlayerColor>;
+  sideToMove: PlayerColor;
+  blackCaptured: number;
+  whiteCaptured: number;
+  turnNumber: number;
+}
+
+export interface LegalMoveDto {
+  notation: string;
+  marbles: readonly string[];
+  direction: HexDirection;
+  targets: readonly string[];
+  kind: MoveKind;
+  pushedMarbles: readonly string[];
+  ejectedMarble: string | null;
+}
+
+export interface MoveRecordDto {
+  ply: number;
+  side: PlayerColor;
+  notation: string;
+  kind: MoveKind;
+  durationSeconds: number;
+}
+
+export interface GameStatusDto {
+  state: GameStatusState;
+  reason: GameEndReason;
+  winner: PlayerColor | null;
+}
+
+export interface ClockStateDto {
+  timePerPlayerSeconds: number | null;
+  incrementSeconds: number;
+  blackRemainingSeconds: number | null;
+  whiteRemainingSeconds: number | null;
+  activeTurnStartedAtUtc: string | null;
+  moveTimeSeconds?: number | null;
+}
+
+export interface RulesDto {
+  moveLimit: number | null;
+  enableThreefoldRepetition: boolean;
+}
+
+export interface GameSnapshotDto {
+  gameId: string;
+  boardType: BoardType;
+  board: BoardDto;
+  legalMoves: readonly LegalMoveDto[];
+  moves: readonly MoveRecordDto[];
+  status: GameStatusDto;
+  clocks: ClockStateDto;
+  rules: RulesDto;
+}
+
+export interface OpeningPreviewDto {
+  boardType: BoardType;
+  board: BoardDto;
+}
+
+export interface CreateDevGameRequest {
+  boardType?: BoardType;
+  timePerPlayerSeconds?: number | null;
+  incrementSeconds?: number | null;
+  moveLimit?: number | null;
+  enableThreefoldRepetition?: boolean;
+  moveTimeSeconds?: number | null;
+}
+
+export interface ErrorResponse {
+  code: string;
+  message: string;
+}
