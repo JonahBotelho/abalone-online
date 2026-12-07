@@ -1,0 +1,20 @@
+{
+  "repo": "JonahBotelho/abalone-sumitoq-revisited",
+  "tag": "v1.1.0",
+  "archives": {
+    "SumitoQ-wasm-multithreaded.zip": "5051bd3857543b28b54ff4794c0958e6f0cc7ff5182529f886e9a7a5475c69f3",
+    "SumitoQ-wasm-singlethreaded.zip": "c7de344b3c6e051c693b0d15d090488c52ea57f0961da8b85be2f81dd21389e3"
+  },
+  "expectedSha256": {
+    "abalone_engine.wasm": "29b20228b549a36ddd4334ea660caa239f94659a1ad90a9efb13795a1d7b8bdf",
+    "abalone_engine_st.wasm": "dbe7e660b2920da7d59dcadad89da1e55e6ced5ab8d37dba3c42c8250cfe0950"
+  },
+  "requiredFiles": [
+    "abalone_engine.js",
+    "abalone_engine.wasm",
+    "abalone_engine_st.js",
+    "abalone_engine_st.wasm",
+    "agents.json",
+    "build_meta.json"
+  ]
+}

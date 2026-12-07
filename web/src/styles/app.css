@@ -489,6 +489,32 @@ button:disabled {
   color: var(--accent);
 }
 
+.turn-chip.thinking {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--amber);
+}
+
+.thinking-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.thinking-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse-dot 1s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
 .capture-pips {
   display: flex;
   align-items: center;
@@ -679,6 +705,10 @@ button:disabled {
 
 .seg-4 {
   grid-template-columns: repeat(4, 1fr);
+}
+
+.seg-3 {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .seg-item {
@@ -913,6 +943,11 @@ button:disabled {
 .move-tag.ejection {
   background: rgba(251, 113, 133, 0.16);
   color: #fda4af;
+}
+
+.move-tag.pass {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-secondary);
 }
 
 .move-time {

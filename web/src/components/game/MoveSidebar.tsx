@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BoardType, GameSnapshotDto } from '../../types/game';
+import type { AiDifficulty, BoardType, GameMode, GameSnapshotDto, WasmEngineInfo } from '../../types/game';
 
 interface MoveSidebarProps {
+  mode: GameMode;
+  aiDifficulty: AiDifficulty;
+  engineInfo: WasmEngineInfo | null;
   snapshot: GameSnapshotDto;
   busy: boolean;
   onFlip: () => void;
@@ -21,6 +24,9 @@ function boardTypeLabel(boardType: BoardType): string {
 }
 
 export function MoveSidebar({
+  mode,
+  aiDifficulty,
+  engineInfo,
   snapshot,
   busy,
   onFlip,
@@ -114,6 +120,7 @@ export function MoveSidebar({
                           {move.kind === 'ejection' && (
                             <span className="move-tag ejection">Ejection</span>
                           )}
+                          {move.kind === 'pass' && <span className="move-tag pass">Skipped</span>}
                         </div>
                       </td>
                       <td className="move-time">{move.durationSeconds.toFixed(3)}s</td>
@@ -152,8 +159,20 @@ export function MoveSidebar({
             </div>
             <div className="info-tile">
               <div className="info-k">Mode</div>
-              <div className="info-v">Pass &amp; Play</div>
+              <div className="info-v">
+                {mode === 'local_ai'
+                  ? `vs Bot (${aiDifficulty.charAt(0).toUpperCase() + aiDifficulty.slice(1)})`
+                  : 'Pass & Play'}
+              </div>
             </div>
+            {mode === 'local_ai' && engineInfo && (
+              <div className="info-tile">
+                <div className="info-k">AI Runtime</div>
+                <div className="info-v">
+                  {engineInfo.mode === 'mt' ? `WASM MT (${engineInfo.maxThreads}T)` : 'WASM ST'}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="guide-box">

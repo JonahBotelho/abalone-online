@@ -1,22 +1,42 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Bot, Globe, Play, Users } from 'lucide-react';
+import { getOpeningBoardDto } from '../ai/wasmProtocol';
 import { HexBoard } from '../components/board/HexBoard';
-import type { GameSession } from '../session/GameSession';
-import type { BoardDto, BoardType, CreateDevGameRequest } from '../types/game';
+import type {
+  AiDifficulty,
+  BoardType,
+  CreateDevGameRequest,
+  GameMode,
+  HumanSidePreference,
+  WasmEngineInfo,
+} from '../types/game';
 
 interface SetupPageProps {
-  session: GameSession;
+  initialMode: GameMode;
   initialConfig: CreateDevGameRequest;
-  apiOnline: boolean | null;
+  engineInfo: WasmEngineInfo | null;
   busy: boolean;
   error: string | null;
-  onStartGame: (config: CreateDevGameRequest) => void;
+  onStartGame: (mode: GameMode, config: CreateDevGameRequest) => void;
 }
 
 const BOARD_OPTIONS: { id: BoardType; label: string; description: string }[] = [
   { id: 'standard', label: 'Standard', description: 'Classic opposing rows' },
   { id: 'belgian_daisy', label: 'Belgian Daisy', description: 'Tournament symmetrical' },
   { id: 'german_daisy', label: 'German Daisy', description: 'Offset 7-marble clusters' },
+];
+
+const DIFFICULTY_OPTIONS: { id: AiDifficulty; label: string }[] = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'hard', label: 'Hard' },
+  { id: 'master', label: 'Master' },
+];
+
+const SIDE_OPTIONS: { id: HumanSidePreference; label: string; dot?: 'black' | 'white' }[] = [
+  { id: 'black', label: 'Black', dot: 'black' },
+  { id: 'random', label: 'Random' },
+  { id: 'white', label: 'White', dot: 'white' },
 ];
 
 const TIME_OPTIONS: { label: string; seconds: number | null }[] = [
@@ -42,23 +62,22 @@ const MOVE_LIMIT_OPTIONS: { label: string; limit: number | null }[] = [
 
 const INCREMENT_OPTIONS: number[] = [0, 3, 5, 10];
 
-const EMPTY_BOARD: BoardDto = {
-  marbles: {},
-  sideToMove: 'black',
-  blackCaptured: 0,
-  whiteCaptured: 0,
-  turnNumber: 0,
-};
-
 export function SetupPage({
-  session,
+  initialMode,
   initialConfig,
-  apiOnline,
+  engineInfo,
   busy,
   error,
   onStartGame,
 }: SetupPageProps) {
+  const [mode, setMode] = useState<GameMode>(initialMode);
   const [boardType, setBoardType] = useState<BoardType>(initialConfig.boardType ?? 'standard');
+  const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>(
+    initialConfig.aiDifficulty ?? 'hard',
+  );
+  const [humanSide, setHumanSide] = useState<HumanSidePreference>(
+    initialConfig.humanSide ?? 'black',
+  );
   const [timePerPlayerSeconds, setTimePerPlayerSeconds] = useState<number | null>(
     initialConfig.timePerPlayerSeconds ?? 300,
   );
@@ -69,38 +88,29 @@ export function SetupPage({
     initialConfig.incrementSeconds ?? 3,
   );
   const [moveLimit, setMoveLimit] = useState<number | null>(initialConfig.moveLimit ?? null);
-  const [previewBoard, setPreviewBoard] = useState<BoardDto>(EMPTY_BOARD);
 
-  useEffect(() => {
-    let cancelled = false;
-    session
-      .getOpeningPreview(boardType)
-      .then((res) => {
-        if (!cancelled) {
-          setPreviewBoard(res.board);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setPreviewBoard(EMPTY_BOARD);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session, boardType]);
-
+  const previewBoard = useMemo(() => getOpeningBoardDto(boardType), [boardType]);
   const activeBoardMeta =
     BOARD_OPTIONS.find((opt) => opt.id === boardType) ?? BOARD_OPTIONS[0];
 
+  const engineBadge =
+    mode === 'local_pass_and_play'
+      ? 'Pass & Play'
+      : engineInfo
+        ? engineInfo.mode === 'mt'
+          ? `Sumito-Q · WASM MT (${engineInfo.maxThreads}T)`
+          : 'Sumito-Q · WASM ST'
+        : 'Sumito-Q · WASM';
+
   function handleStart() {
-    onStartGame({
+    onStartGame(mode, {
       boardType,
       timePerPlayerSeconds,
       moveTimeSeconds,
       incrementSeconds: timePerPlayerSeconds === null ? 0 : incrementSeconds,
       moveLimit,
       enableThreefoldRepetition: true,
+      ...(mode === 'local_ai' ? { aiDifficulty, humanSide } : {}),
     });
   }
 
@@ -122,28 +132,19 @@ export function SetupPage({
           </header>
 
           <section className="mode-grid" aria-label="Game modes">
-            <button type="button" className="mode-card selected" aria-pressed="true">
-              <span className="mode-check" aria-hidden="true">
-                ✓
-              </span>
-              <span className="mode-icon" aria-hidden="true">
-                <Users size={20} strokeWidth={1.9} />
-              </span>
-              <div>
-                <div className="mode-title">Same Computer</div>
-                <div className="mode-sub">Two players sharing one screen (pass &amp; play)</div>
-              </div>
-            </button>
-
             <button
               type="button"
-              className="mode-card upcoming"
-              disabled
-              title="Sumito-Q WASM AI arrives in Stage 2"
+              className={`mode-card${mode === 'local_ai' ? ' selected' : ''}`}
+              aria-pressed={mode === 'local_ai'}
+              onClick={() => setMode('local_ai')}
             >
-              <span className="mode-badge">Stage 2</span>
+              {mode === 'local_ai' && (
+                <span className="mode-check" aria-hidden="true">
+                  ✓
+                </span>
+              )}
               <span className="mode-icon" aria-hidden="true">
-                <Bot size={20} strokeWidth={1.8} />
+                <Bot size={20} strokeWidth={1.9} />
               </span>
               <div>
                 <div className="mode-title">vs Bot</div>
@@ -166,14 +167,39 @@ export function SetupPage({
                 <div className="mode-sub">Ranked matchmaking or private invite room</div>
               </div>
             </button>
+
+            <button
+              type="button"
+              className={`mode-card${mode === 'local_pass_and_play' ? ' selected' : ''}`}
+              aria-pressed={mode === 'local_pass_and_play'}
+              onClick={() => setMode('local_pass_and_play')}
+            >
+              {mode === 'local_pass_and_play' && (
+                <span className="mode-check" aria-hidden="true">
+                  ✓
+                </span>
+              )}
+              <span className="mode-icon" aria-hidden="true">
+                <Users size={20} strokeWidth={1.9} />
+              </span>
+              <div>
+                <div className="mode-title">Same Computer</div>
+                <div className="mode-sub">Two players sharing one screen (pass &amp; play)</div>
+              </div>
+            </button>
           </section>
         </div>
 
         <div className="board-wrapper">
-          <HexBoard board={previewBoard} interactive={false} preview />
+          <HexBoard
+            board={previewBoard}
+            flipped={mode === 'local_ai' && humanSide === 'white'}
+            interactive={false}
+            preview
+          />
           <div className="preview-caption">
             <span className="preview-pill">Board Preview: {activeBoardMeta.label}</span>
-            <span>Black moves first (bottom) · First to eject 6 marbles wins</span>
+            <span>Black moves first · First to eject 6 marbles wins</span>
           </div>
         </div>
       </main>
@@ -181,10 +207,59 @@ export function SetupPage({
       <aside className="right-sidebar" aria-label="Match settings">
         <div className="sidebar-header">
           <h2>Match Settings</h2>
-          <span className="pill-badge">Pass &amp; Play</span>
+          <span
+            className="pill-badge"
+            title={engineInfo?.fallbackReason ?? undefined}
+            data-wasm-mode={mode === 'local_ai' ? (engineInfo?.mode ?? 'loading') : 'api'}
+          >
+            {engineBadge}
+          </span>
         </div>
 
         <div className="settings-body">
+          {mode === 'local_ai' && (
+            <>
+              <div>
+                <div className="field-label">
+                  <span>Bot Difficulty</span>
+                  <span className="field-hint">Sumito-Q AI</span>
+                </div>
+                <div className="seg seg-4">
+                  {DIFFICULTY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`seg-item${aiDifficulty === opt.id ? ' active' : ''}`}
+                      onClick={() => setAiDifficulty(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="field-label">
+                  <span>Play As</span>
+                  <span className="field-hint">Black moves first</span>
+                </div>
+                <div className="seg seg-3">
+                  {SIDE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`seg-item${humanSide === opt.id ? ' active' : ''}`}
+                      onClick={() => setHumanSide(opt.id)}
+                    >
+                      {opt.dot && <span className={`move-dot ${opt.dot}`} />}
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
           <div>
             <div className="field-label">
               <span>Board Type</span>
@@ -295,7 +370,7 @@ export function SetupPage({
           <button
             type="button"
             className="btn-primary"
-            disabled={busy || apiOnline === false}
+            disabled={busy}
             onClick={handleStart}
           >
             <Play size={16} fill="currentColor" />

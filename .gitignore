@@ -1,4 +1,16 @@
+# .NET
 bin/
 obj/
-node_modules/
+*.user
+*.suo
+.vs/
+
+# Node / Frontend
+web/node_modules/
+web/dist/
+web/public/wasm/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
 debug.log

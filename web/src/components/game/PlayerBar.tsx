@@ -8,6 +8,7 @@ interface PlayerBarProps {
   moveRemainingSeconds: number | null;
   isActive: boolean;
   isGameOver: boolean;
+  isThinking?: boolean;
 }
 
 export function formatClock(seconds: number | null): string {
@@ -28,6 +29,7 @@ export function PlayerBar({
   moveRemainingSeconds,
   isActive,
   isGameOver,
+  isThinking = false,
 }: PlayerBarProps) {
   const capturedPipClass = color === 'black' ? 'captured-white' : 'captured-black';
   const active = isActive && !isGameOver;
@@ -46,7 +48,11 @@ export function PlayerBar({
         <div>
           <div className="player-name-row">
             <span className="player-name">{label}</span>
-            {active && <span className="turn-chip">To Move</span>}
+            {active && (
+              <span className={`turn-chip${isThinking ? ' thinking' : ''}`}>
+                {isThinking ? 'Thinking...' : 'To Move'}
+              </span>
+            )}
           </div>
           <div className="capture-pips" aria-label={`${capturedCount} of 6 opponent marbles ejected`}>
             {Array.from({ length: 6 }, (_, i) => (

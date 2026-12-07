@@ -5,10 +5,23 @@ import { HexBoard } from '../components/board/HexBoard';
 import { EndGameModal } from '../components/game/EndGameModal';
 import { MoveSidebar } from '../components/game/MoveSidebar';
 import { PlayerBar } from '../components/game/PlayerBar';
-import type { GameSnapshotDto, LegalMoveDto, PlayerColor } from '../types/game';
+import type {
+  AiDifficulty,
+  GameMode,
+  GameSnapshotDto,
+  LegalMoveDto,
+  PlayerColor,
+  WasmEngineInfo,
+} from '../types/game';
 
 interface PlayPageProps {
+  mode: GameMode;
   snapshot: GameSnapshotDto;
+  lastMove: LegalMoveDto | null;
+  humanSide: PlayerColor;
+  aiDifficulty: AiDifficulty;
+  aiThinking: boolean;
+  engineInfo: WasmEngineInfo | null;
   busy: boolean;
   error: string | null;
   onSubmitMove: (move: LegalMoveDto) => void;
@@ -19,8 +32,18 @@ interface PlayPageProps {
   onNewGame: () => void;
 }
 
+function difficultyLabel(difficulty: AiDifficulty): string {
+  return difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
+}
+
 export function PlayPage({
+  mode,
   snapshot,
+  lastMove,
+  humanSide,
+  aiDifficulty,
+  aiThinking,
+  engineInfo,
   busy,
   error,
   onSubmitMove,
@@ -31,14 +54,16 @@ export function PlayPage({
   onNewGame,
 }: PlayPageProps) {
   const [selectedMarbles, setSelectedMarbles] = useState<string[]>([]);
-  const [flipped, setFlipped] = useState(false);
+  const [flipped, setFlipped] = useState(() => mode === 'local_ai' && humanSide === 'white');
   const [modalDismissed, setModalDismissed] = useState(false);
   const [resignConfirmOpen, setResignConfirmOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [lastSubmittedMove, setLastSubmittedMove] = useState<LegalMoveDto | null>(null);
   const timeoutSyncedRef = useRef(false);
 
   const isGameOver = snapshot.status.state !== 'in_progress';
+  const isAiMode = mode === 'local_ai';
+  const isAiTurn = isAiMode && snapshot.board.sideToMove !== humanSide;
+  const boardInteractive = !busy && !aiThinking && !isGameOver && !isAiTurn;
 
   // Reset selection whenever the turn or game changes
   useEffect(() => {
@@ -46,11 +71,12 @@ export function PlayPage({
     timeoutSyncedRef.current = false;
   }, [snapshot.gameId, snapshot.board.turnNumber]);
 
+  // Auto-orient board so human side starts at the bottom in vs Bot games
   useEffect(() => {
-    setLastSubmittedMove(null);
+    setFlipped(mode === 'local_ai' && humanSide === 'white');
     setModalDismissed(false);
     setResignConfirmOpen(false);
-  }, [snapshot.gameId]);
+  }, [snapshot.gameId, mode, humanSide]);
 
   useEffect(() => {
     if (isGameOver) {
@@ -114,7 +140,7 @@ export function PlayPage({
     };
   }, [snapshot, isGameOver, hasAnyTimer, nowMs]);
 
-  // Sync with server when active total clock OR per-move clock hits 0
+  // Sync timeout when active total clock OR per-move clock hits 0
   useEffect(() => {
     if (isGameOver || timeoutSyncedRef.current) {
       return;
@@ -132,13 +158,12 @@ export function PlayPage({
   );
 
   function handleMarbleClick(coord: string) {
-    if (busy || isGameOver) return;
+    if (!boardInteractive) return;
     setSelectedMarbles((prev) => toggleMarbleSelection(snapshot.legalMoves, prev, coord));
   }
 
   function handleMoveSelect(move: LegalMoveDto) {
-    if (busy || isGameOver) return;
-    setLastSubmittedMove(move);
+    if (!boardInteractive) return;
     setSelectedMarbles([]);
     onSubmitMove(move);
   }
@@ -146,18 +171,37 @@ export function PlayPage({
   const topColor: PlayerColor = flipped ? 'black' : 'white';
   const bottomColor: PlayerColor = flipped ? 'white' : 'black';
 
+  function playerLabel(color: PlayerColor): string {
+    if (!isAiMode) {
+      return color === 'black' ? 'Black' : 'White';
+    }
+    return color === humanSide ? 'You' : `Sumito-Q (${difficultyLabel(aiDifficulty)})`;
+  }
+
   function playerProps(color: PlayerColor) {
     const isActive = snapshot.board.sideToMove === color;
     return {
       color,
-      label: color === 'black' ? 'Black' : 'White',
+      label: playerLabel(color),
       capturedCount: color === 'black' ? snapshot.board.blackCaptured : snapshot.board.whiteCaptured,
       remainingSeconds: color === 'black' ? blackClock : whiteClock,
       moveRemainingSeconds: isActive ? moveClock : snapshot.clocks.moveTimeSeconds ?? null,
       isActive,
       isGameOver,
+      isThinking: isAiMode && isActive && color !== humanSide && aiThinking,
     };
   }
+
+  const resigningName = isAiMode
+    ? 'You'
+    : snapshot.board.sideToMove === 'black'
+      ? 'Black'
+      : 'White';
+  const opponentName = isAiMode
+    ? 'Sumito-Q'
+    : snapshot.board.sideToMove === 'black'
+      ? 'White'
+      : 'Black';
 
   return (
     <>
@@ -176,8 +220,8 @@ export function PlayPage({
             legalMoves={snapshot.legalMoves}
             selectedMarbles={selectedMarbles}
             flipped={flipped}
-            interactive={!busy && !isGameOver}
-            lastMove={lastSubmittedMove}
+            interactive={boardInteractive}
+            lastMove={lastMove}
             onMarbleClick={handleMarbleClick}
             onMoveSelect={handleMoveSelect}
             onClearSelection={() => setSelectedMarbles([])}
@@ -196,6 +240,11 @@ export function PlayPage({
                   </button>
                 )}
               </>
+            ) : aiThinking || isAiTurn ? (
+              <span className="thinking-status">
+                <span className="thinking-dot" aria-hidden="true" />
+                Sumito-Q is thinking...
+              </span>
             ) : selectedMarbles.length > 0 ? (
               <>
                 <span>
@@ -212,8 +261,9 @@ export function PlayPage({
               </>
             ) : (
               <span>
-                {snapshot.board.sideToMove === 'black' ? 'Black' : 'White'} to move · Click 1–3
-                aligned marbles
+                {isAiMode
+                  ? 'Your turn · Click 1–3 aligned marbles'
+                  : `${snapshot.board.sideToMove === 'black' ? 'Black' : 'White'} to move · Click 1–3 aligned marbles`}
               </span>
             )}
           </div>
@@ -242,8 +292,7 @@ export function PlayPage({
                   Resign Game?
                 </h2>
                 <p className="victory-sub">
-                  {snapshot.board.sideToMove === 'black' ? 'Black' : 'White'} will forfeit the
-                  match and {snapshot.board.sideToMove === 'black' ? 'White' : 'Black'} will win.
+                  {resigningName} will forfeit the match and {opponentName} will win.
                 </p>
               </div>
               <div className="confirm-actions">
@@ -273,6 +322,8 @@ export function PlayPage({
 
         {isGameOver && !modalDismissed && (
           <EndGameModal
+            mode={mode}
+            humanSide={humanSide}
             snapshot={snapshot}
             busy={busy}
             onRematch={onRematch}
@@ -283,6 +334,9 @@ export function PlayPage({
       </main>
 
       <MoveSidebar
+        mode={mode}
+        aiDifficulty={aiDifficulty}
+        engineInfo={engineInfo}
         snapshot={snapshot}
         busy={busy}
         onFlip={() => setFlipped((f) => !f)}

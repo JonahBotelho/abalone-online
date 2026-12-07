@@ -74,6 +74,9 @@ public sealed class BoardState
         key[^1] = (char)('0' + (int)board.SideToMove);
     });
 
+    public BoardState PassTurn() => new(cells, SideToMove.Opponent(), BlackCaptured, WhiteCaptured,
+        checked(TurnNumber + 1));
+
     internal CellState[] CopyCells() => (CellState[])cells.Clone();
 
     internal BoardState Advance(CellState[] updatedCells, bool ejection) => new(updatedCells,

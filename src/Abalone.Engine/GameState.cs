@@ -36,6 +36,19 @@ public sealed class GameState
         return result;
     }
 
+    public BoardState PassTurn()
+    {
+        EnsureInProgress();
+        var next = Board.PassTurn();
+        var key = next.GetPositionKey();
+        var occurrences = repetitions.GetValueOrDefault(key) + 1;
+
+        Board = next;
+        repetitions[key] = occurrences;
+        Outcome = GameRules.Evaluate(Board, Options, occurrences);
+        return next;
+    }
+
     public GameOutcome Resign(PlayerColor player)
     {
         EnsureInProgress();

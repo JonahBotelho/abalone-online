@@ -41,17 +41,17 @@ public sealed class DevGameStore(TimeProvider timeProvider)
     public Task<GameSnapshotDto> GetGameAsync(Guid gameId, CancellationToken ct) =>
         WithMatchAsync(gameId, ct, (match, now) =>
         {
-            TryApplyTimeout(match, match.ElapsedSeconds(now));
+            TrySettleClockExpiry(match, now);
             return ToSnapshot(match);
         });
 
     public Task<GameSnapshotDto> SubmitMoveAsync(Guid gameId, SubmitMoveRequest req, CancellationToken ct) =>
         WithMatchAsync(gameId, ct, (match, now) =>
         {
-            var elapsedSeconds = match.ElapsedSeconds(now);
-            if (TryApplyTimeout(match, elapsedSeconds))
+            if (TrySettleClockExpiry(match, now))
                 return ToSnapshot(match);
 
+            var elapsedSeconds = match.ElapsedSeconds(now);
             EnsureInProgress(match);
             if (req.ExpectedTurnNumber != match.Game.Board.TurnNumber)
                 throw new DevGameException(StatusCodes.Status409Conflict, "turn_mismatch",
@@ -87,9 +87,9 @@ public sealed class DevGameStore(TimeProvider timeProvider)
     private Task<GameSnapshotDto> FinishGameAsync(Guid gameId, CancellationToken ct, Action<GameState> finish) =>
         WithMatchAsync(gameId, ct, (match, now) =>
         {
-            var elapsedSeconds = match.ElapsedSeconds(now);
-            TryApplyTimeout(match, elapsedSeconds);
+            TrySettleClockExpiry(match, now);
             EnsureInProgress(match);
+            var elapsedSeconds = match.ElapsedSeconds(now);
             finish(match.Game);
             match.SettleClock(match.Game.Board.SideToMove, elapsedSeconds);
             return ToSnapshot(match);
@@ -112,20 +112,31 @@ public sealed class DevGameStore(TimeProvider timeProvider)
         }
     }
 
-    private static bool TryApplyTimeout(DevMatch match, double elapsedSeconds)
+    private static bool TrySettleClockExpiry(DevMatch match, DateTimeOffset now)
     {
         if (match.Game.Outcome.Status != GameStatus.InProgress)
             return false;
 
+        var elapsedSeconds = match.ElapsedSeconds(now);
         var player = match.Game.Board.SideToMove;
-        var playerExpired = match.RemainingSeconds(player) is double remaining && elapsedSeconds >= remaining;
-        var moveExpired = match.MoveTimeSeconds is int moveLimit && elapsedSeconds >= moveLimit;
-        if (!playerExpired && !moveExpired)
-            return false;
+        if (match.RemainingSeconds(player) is double remaining && elapsedSeconds >= remaining)
+        {
+            match.Game.ApplyTimeout(player);
+            match.SettleClock(player, elapsedSeconds);
+            return true;
+        }
 
-        match.Game.ApplyTimeout(player);
-        match.SettleClock(player, elapsedSeconds);
-        return true;
+        if (match.MoveTimeSeconds is int moveLimit && elapsedSeconds >= moveLimit)
+        {
+            match.Game.PassTurn();
+            match.SettleClock(player, elapsedSeconds);
+            match.Moves.Add(new MoveRecordDto(match.Game.Board.TurnNumber, ToToken(player),
+                "PASS", "pass", Math.Round(elapsedSeconds, 3)));
+            match.TurnStartedAtUtc = now;
+            return true;
+        }
+
+        return false;
     }
 
     private static void EnsureInProgress(DevMatch match)

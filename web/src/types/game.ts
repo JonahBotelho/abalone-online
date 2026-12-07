@@ -1,7 +1,10 @@
 export type PlayerColor = 'black' | 'white';
 export type BoardType = 'standard' | 'belgian_daisy' | 'german_daisy';
+export type GameMode = 'local_ai' | 'local_pass_and_play';
+export type AiDifficulty = 'easy' | 'medium' | 'hard' | 'master';
+export type HumanSidePreference = 'black' | 'white' | 'random';
 export type HexDirection = 'E' | 'W' | 'NE' | 'NW' | 'SE' | 'SW';
-export type MoveKind = 'inline' | 'broadside' | 'sumito' | 'ejection';
+export type MoveKind = 'inline' | 'broadside' | 'sumito' | 'ejection' | 'pass';
 export type GameStatusState = 'in_progress' | 'black_won' | 'white_won' | 'draw';
 export type GameEndReason =
   | 'none'
@@ -81,6 +84,25 @@ export interface CreateDevGameRequest {
   moveLimit?: number | null;
   enableThreefoldRepetition?: boolean;
   moveTimeSeconds?: number | null;
+  aiDifficulty?: AiDifficulty;
+  humanSide?: HumanSidePreference;
+}
+
+export interface WasmEngineInfo {
+  mode: 'mt' | 'st';
+  threaded: boolean;
+  maxThreads: number;
+  fallbackReason: string | null;
+}
+
+export interface AiSearchMeta {
+  score: number;
+  nodes: number;
+  completedDepth: number;
+  timedOut: boolean;
+  elapsedMs: number;
+  presetId: string;
+  decisionSource: 'opening_random' | 'search' | 'timeout_partial' | 'fallback';
 }
 
 export interface ErrorResponse {

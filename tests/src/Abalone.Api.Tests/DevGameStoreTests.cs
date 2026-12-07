@@ -251,18 +251,28 @@ public sealed class DevGameStoreTests
             store.GetGameAsync(Guid.Empty, NoCancellation)));
 
     [Fact]
-    public async Task MoveTimeLimitTriggersTimeoutWhenExceededEvenWithTotalTimeRemaining()
+    public async Task MoveTimeLimitSkipsTurnWithoutEndingGameWhenTotalTimeRemains()
     {
-        var game = store.CreateGame(new(TimePerPlayerSeconds: 300, MoveTimeSeconds: 10));
+        var game = store.CreateGame(new(TimePerPlayerSeconds: 300, IncrementSeconds: 5, MoveTimeSeconds: 10));
         Assert.Equal(10, game.Clocks.MoveTimeSeconds);
         time.Advance(TimeSpan.FromSeconds(10));
 
-        var timedOut = await store.GetGameAsync(game.GameId, NoCancellation);
+        var skipped = await store.GetGameAsync(game.GameId, NoCancellation);
 
-        Assert.Equal(new GameStatusDto("white_won", "timeout", "white"), timedOut.Status);
-        Assert.Equal(10, timedOut.Clocks.MoveTimeSeconds);
-        Assert.Null(timedOut.Clocks.ActiveTurnStartedAtUtc);
-        Assert.Empty(timedOut.LegalMoves);
+        Assert.Equal(new GameStatusDto("in_progress", "none", null), skipped.Status);
+        Assert.Equal("white", skipped.Board.SideToMove);
+        Assert.Equal(1, skipped.Board.TurnNumber);
+        Assert.Equal(new MoveRecordDto(1, "black", "PASS", "pass", 10), Assert.Single(skipped.Moves));
+        Assert.Equal(290, skipped.Clocks.BlackRemainingSeconds);
+        Assert.Equal(300, skipped.Clocks.WhiteRemainingSeconds);
+        Assert.Equal(time.GetUtcNow(), skipped.Clocks.ActiveTurnStartedAtUtc);
+        Assert.NotEmpty(skipped.LegalMoves);
+
+        // White can immediately play a legal move on turn 1
+        time.Advance(TimeSpan.FromSeconds(2));
+        var afterWhite = await store.SubmitMoveAsync(game.GameId, new(skipped.LegalMoves[0].Notation, 1), NoCancellation);
+        Assert.Equal("black", afterWhite.Board.SideToMove);
+        Assert.Equal(2, afterWhite.Board.TurnNumber);
     }
 
     [Fact]

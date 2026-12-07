@@ -1,7 +1,15 @@
 import { Trophy, X } from 'lucide-react';
-import type { BoardType, GameEndReason, GameSnapshotDto } from '../../types/game';
+import type {
+  BoardType,
+  GameEndReason,
+  GameMode,
+  GameSnapshotDto,
+  PlayerColor,
+} from '../../types/game';
 
 interface EndGameModalProps {
+  mode: GameMode;
+  humanSide: PlayerColor;
   snapshot: GameSnapshotDto;
   busy: boolean;
   onRematch: () => void;
@@ -9,22 +17,36 @@ interface EndGameModalProps {
   onExit: () => void;
 }
 
-function formatReason(reason: GameEndReason, winner: 'black' | 'white' | null): string {
-  const winnerName = winner === 'black' ? 'Black' : winner === 'white' ? 'White' : '';
+function formatReason(
+  reason: GameEndReason,
+  winner: PlayerColor | null,
+  mode: GameMode,
+  humanSide: PlayerColor,
+): string {
+  const winnerName =
+    winner === null
+      ? ''
+      : mode === 'local_ai'
+        ? winner === humanSide
+          ? 'You win'
+          : 'Sumito-Q wins'
+        : winner === 'black'
+          ? 'Black wins'
+          : 'White wins';
   switch (reason) {
     case 'six_ejections':
-      return `6 Marbles Ejected · ${winnerName} wins`;
+      return `6 Marbles Ejected · ${winnerName}`;
     case 'resignation':
-      return `Resignation · ${winnerName} wins`;
+      return `Resignation · ${winnerName}`;
     case 'timeout':
-      return `Clock Expired · ${winnerName} wins`;
+      return `Clock Expired · ${winnerName}`;
     case 'draw_agreed':
       return 'Game ended by mutual draw agreement';
     case 'threefold_repetition':
       return 'Draw by threefold position repetition';
     case 'move_limit':
       return winner
-        ? `Move limit reached · ${winnerName} leads in captures`
+        ? `Move limit reached · ${winnerName}`
         : 'Move limit reached · Tied in captures';
     default:
       return 'Match complete';
@@ -50,6 +72,8 @@ function formatDuration(totalSeconds: number): string {
 }
 
 export function EndGameModal({
+  mode,
+  humanSide,
   snapshot,
   busy,
   onRematch,
@@ -58,11 +82,18 @@ export function EndGameModal({
 }: EndGameModalProps) {
   const { status, board, moves } = snapshot;
   const title =
-    status.state === 'black_won'
-      ? 'Black Wins'
-      : status.state === 'white_won'
-        ? 'White Wins'
-        : 'Draw';
+    status.state === 'draw'
+      ? 'Draw'
+      : mode === 'local_ai'
+        ? status.winner === humanSide
+          ? 'Victory'
+          : 'Defeat'
+        : status.state === 'black_won'
+          ? 'Black Wins'
+          : 'White Wins';
+
+  const blackLabel = mode === 'local_ai' ? (humanSide === 'black' ? 'You' : 'Sumito-Q') : 'Black';
+  const whiteLabel = mode === 'local_ai' ? (humanSide === 'white' ? 'You' : 'Sumito-Q') : 'White';
 
   const totalDuration = moves.reduce((sum, m) => sum + m.durationSeconds, 0);
   const avgMoveTime = moves.length > 0 ? totalDuration / moves.length : 0;
@@ -88,19 +119,19 @@ export function EndGameModal({
           <h2 id="endgame-title" className="victory-title">
             {title}
           </h2>
-          <p className="victory-sub">{formatReason(status.reason, status.winner)}</p>
+          <p className="victory-sub">{formatReason(status.reason, status.winner, mode, humanSide)}</p>
         </div>
 
         <div className="victory-score-bar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className="move-dot black" />
-            <strong>Black</strong>
+            <strong>{blackLabel}</strong>
           </div>
           <span className="victory-score-val">
             {board.blackCaptured} – {board.whiteCaptured}
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <strong>White</strong>
+            <strong>{whiteLabel}</strong>
             <span className="move-dot white" />
           </div>
         </div>
@@ -153,6 +184,7 @@ export function EndGameModal({
                           {move.kind === 'ejection' && (
                             <span className="move-tag ejection">Ejection</span>
                           )}
+                          {move.kind === 'pass' && <span className="move-tag pass">Skipped</span>}
                         </div>
                       </td>
                       <td className="move-time">{move.durationSeconds.toFixed(3)}s</td>
