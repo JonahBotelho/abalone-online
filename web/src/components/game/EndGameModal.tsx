@@ -114,6 +114,46 @@ export function EndGameModal({
           </div>
         </div>
 
+        <div className="victory-moves">
+          <div className="victory-moves-header">
+            <span>Move History</span>
+            <span>{moves.length} {moves.length === 1 ? 'move' : 'moves'}</span>
+          </div>
+          {moves.length === 0 ? (
+            <div className="victory-moves-empty">No moves played</div>
+          ) : (
+            <div className="victory-moves-scroll">
+              <table className="victory-moves-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 38 }}>#</th>
+                    <th>Move</th>
+                    <th className="right">Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {moves.map((move) => (
+                    <tr key={move.ply}>
+                      <td className="move-ply">{move.ply}</td>
+                      <td>
+                        <div className="move-cell">
+                          <span className={`move-dot ${move.side}`} />
+                          <span>{move.notation}</span>
+                          {move.kind === 'sumito' && <span className="move-tag">Sumito</span>}
+                          {move.kind === 'ejection' && (
+                            <span className="move-tag ejection">Ejection</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="move-time">{move.durationSeconds.toFixed(3)}s</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
         <div className="victory-actions">
           <button type="button" className="btn-primary" disabled={busy} onClick={onRematch}>
             Rematch

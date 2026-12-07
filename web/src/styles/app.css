@@ -1106,17 +1106,19 @@ button:disabled {
 
 .victory-card {
   width: 100%;
-  max-width: 440px;
+  max-width: 460px;
+  max-height: calc(100vh - 48px);
   background: #181f2c;
   border: 1px solid #2a3750;
   border-top: 2px solid var(--accent);
   border-radius: 14px;
-  padding: 24px;
+  padding: 22px 24px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 32px rgba(54, 222, 245, 0.14);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
+  overflow: hidden;
 }
 
 .victory-emblem {
@@ -1186,6 +1188,77 @@ button:disabled {
   font-size: 16px;
   font-weight: 700;
   font-family: var(--font-mono);
+}
+
+.victory-moves {
+  width: 100%;
+  background: #121722;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.victory-moves-header {
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-subtle);
+  background: #0f141e;
+}
+
+.victory-moves-scroll {
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.victory-moves-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.victory-moves-table thead th {
+  position: sticky;
+  top: 0;
+  background: #10151f;
+  padding: 6px 12px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.victory-moves-table thead th.right {
+  text-align: right;
+}
+
+.victory-moves-table tbody tr {
+  border-bottom: 1px solid rgba(30, 39, 56, 0.5);
+}
+
+.victory-moves-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.victory-moves-table td {
+  padding: 6px 12px;
+  font-size: 12.5px;
+  vertical-align: middle;
+}
+
+.victory-moves-empty {
+  padding: 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-muted);
 }
 
 .victory-actions {
@@ -1421,9 +1494,19 @@ button:disabled {
 :root[data-theme='light'] .pip,
 :root[data-theme='light'] .guide-box,
 :root[data-theme='light'] .victory-score-bar,
-:root[data-theme='light'] .victory-stat {
+:root[data-theme='light'] .victory-stat,
+:root[data-theme='light'] .victory-moves {
   background: #f1f5f9;
   border-color: #cbd5e1;
+}
+
+:root[data-theme='light'] .victory-moves-header,
+:root[data-theme='light'] .victory-moves-table thead th {
+  background: #e8eef5;
+}
+
+:root[data-theme='light'] .victory-moves-table tbody tr {
+  border-bottom-color: #dce4ee;
 }
 
 :root[data-theme='light'] .clock-box {
