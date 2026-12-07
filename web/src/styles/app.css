@@ -1205,6 +1205,69 @@ button:disabled {
   height: 40px;
 }
 
+.confirm-card {
+  width: 100%;
+  max-width: 380px;
+  background: #181f2c;
+  border: 1px solid #2a3750;
+  border-top: 2px solid var(--rose);
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 28px rgba(251, 113, 133, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.confirm-emblem {
+  width: 50px;
+  height: 50px;
+  border-radius: 13px;
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  color: var(--rose);
+  display: grid;
+  place-items: center;
+}
+
+.confirm-title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.confirm-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.confirm-actions .btn-secondary,
+.btn-danger-solid {
+  height: 40px;
+}
+
+.btn-danger-solid {
+  padding: 0 12px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 100%);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(225, 29, 72, 0.35);
+  transition: filter 120ms ease;
+}
+
+.btn-danger-solid:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
 /* Interactive SVG Board helpers */
 .hex-board-svg {
   width: 100%;
@@ -1407,6 +1470,13 @@ button:disabled {
   background: #ffffff;
   border-color: #cbd5e1;
   border-top-color: var(--accent);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+}
+
+:root[data-theme='light'] .confirm-card {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  border-top-color: var(--rose);
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Flag } from 'lucide-react';
 import { getMovesForSelection, toggleMarbleSelection } from '../board/selection';
 import { HexBoard } from '../components/board/HexBoard';
 import { EndGameModal } from '../components/game/EndGameModal';
@@ -32,6 +33,7 @@ export function PlayPage({
   const [selectedMarbles, setSelectedMarbles] = useState<string[]>([]);
   const [flipped, setFlipped] = useState(false);
   const [modalDismissed, setModalDismissed] = useState(false);
+  const [resignConfirmOpen, setResignConfirmOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [lastSubmittedMove, setLastSubmittedMove] = useState<LegalMoveDto | null>(null);
   const timeoutSyncedRef = useRef(false);
@@ -47,24 +49,30 @@ export function PlayPage({
   useEffect(() => {
     setLastSubmittedMove(null);
     setModalDismissed(false);
+    setResignConfirmOpen(false);
   }, [snapshot.gameId]);
 
   useEffect(() => {
     if (isGameOver) {
       setModalDismissed(false);
+      setResignConfirmOpen(false);
     }
   }, [isGameOver]);
 
-  // Escape clears selection
+  // Escape closes confirm dialog or clears selection
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        setSelectedMarbles([]);
+        if (resignConfirmOpen) {
+          setResignConfirmOpen(false);
+        } else {
+          setSelectedMarbles([]);
+        }
       }
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [resignConfirmOpen]);
 
   // Live clock ticker
   const hasAnyTimer =
@@ -213,6 +221,56 @@ export function PlayPage({
 
         <PlayerBar {...playerProps(bottomColor)} />
 
+        {resignConfirmOpen && !isGameOver && (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="resign-confirm-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setResignConfirmOpen(false);
+              }
+            }}
+          >
+            <div className="confirm-card">
+              <div className="confirm-emblem" aria-hidden="true">
+                <Flag size={24} strokeWidth={1.9} />
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <h2 id="resign-confirm-title" className="confirm-title">
+                  Resign Game?
+                </h2>
+                <p className="victory-sub">
+                  {snapshot.board.sideToMove === 'black' ? 'Black' : 'White'} will forfeit the
+                  match and {snapshot.board.sideToMove === 'black' ? 'White' : 'Black'} will win.
+                </p>
+              </div>
+              <div className="confirm-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={busy}
+                  onClick={() => setResignConfirmOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger-solid"
+                  disabled={busy}
+                  onClick={() => {
+                    setResignConfirmOpen(false);
+                    onResign();
+                  }}
+                >
+                  Resign
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {isGameOver && !modalDismissed && (
           <EndGameModal
             snapshot={snapshot}
@@ -229,7 +287,7 @@ export function PlayPage({
         busy={busy}
         onFlip={() => setFlipped((f) => !f)}
         onOfferDraw={onOfferDraw}
-        onResign={onResign}
+        onResign={() => setResignConfirmOpen(true)}
       />
     </>
   );

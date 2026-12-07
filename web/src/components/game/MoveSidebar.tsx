@@ -28,7 +28,7 @@ export function MoveSidebar({
   onResign,
 }: MoveSidebarProps) {
   const [activeTab, setActiveTab] = useState<'moves' | 'info'>('moves');
-  const [confirmAction, setConfirmAction] = useState<'draw' | 'resign' | null>(null);
+  const [confirmDraw, setConfirmDraw] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const isOver = snapshot.status.state !== 'in_progress';
 
@@ -37,7 +37,7 @@ export function MoveSidebar({
   }, [snapshot.moves.length]);
 
   useEffect(() => {
-    setConfirmAction(null);
+    setConfirmDraw(false);
   }, [snapshot.gameId, snapshot.board.turnNumber, isOver]);
 
   const moveTimeLabel =
@@ -53,20 +53,11 @@ export function MoveSidebar({
       : `${Math.round(snapshot.clocks.timePerPlayerSeconds / 60)}m + ${snapshot.clocks.incrementSeconds}s`;
 
   function handleDrawClick() {
-    if (confirmAction === 'draw') {
-      setConfirmAction(null);
+    if (confirmDraw) {
+      setConfirmDraw(false);
       onOfferDraw();
     } else {
-      setConfirmAction('draw');
-    }
-  }
-
-  function handleResignClick() {
-    if (confirmAction === 'resign') {
-      setConfirmAction(null);
-      onResign();
-    } else {
-      setConfirmAction('resign');
+      setConfirmDraw(true);
     }
   }
 
@@ -188,15 +179,18 @@ export function MoveSidebar({
             disabled={isOver || busy}
             onClick={handleDrawClick}
           >
-            {confirmAction === 'draw' ? 'Confirm Draw?' : 'Offer Draw'}
+            {confirmDraw ? 'Confirm Draw?' : 'Offer Draw'}
           </button>
           <button
             type="button"
             className="btn-danger"
             disabled={isOver || busy}
-            onClick={handleResignClick}
+            onClick={() => {
+              setConfirmDraw(false);
+              onResign();
+            }}
           >
-            {confirmAction === 'resign' ? 'Confirm?' : 'Resign'}
+            Resign
           </button>
         </div>
       </div>
