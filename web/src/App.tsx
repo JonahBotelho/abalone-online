@@ -27,11 +27,27 @@ function formatError(err: unknown): string {
 export default function App() {
   const session = useMemo(() => new LocalPassAndPlaySession(), []);
   const [railExpanded, setRailExpanded] = useState(true);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return window.localStorage.getItem('abalone-theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [lastConfig, setLastConfig] = useState<CreateDevGameRequest>(DEFAULT_CONFIG);
   const [snapshot, setSnapshot] = useState<GameSnapshotDto | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem('abalone-theme', theme);
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }, [theme]);
 
   useEffect(() => {
     let cancelled = false;
@@ -138,6 +154,8 @@ export default function App() {
         onToggleExpand={() => setRailExpanded((v) => !v)}
         activeSection="play"
         onNavigateHome={handleNewGame}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       />
 
       {snapshot ? (

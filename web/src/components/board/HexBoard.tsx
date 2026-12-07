@@ -211,18 +211,18 @@ export function HexBoard({
     >
       <defs>
         <linearGradient id={`${uid}-board`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#353f50" />
-          <stop offset="50%" stopColor="#28303e" />
-          <stop offset="100%" stopColor="#1e2430" />
+          <stop offset="0%" style={{ stopColor: 'var(--board-grad-start)' }} />
+          <stop offset="50%" style={{ stopColor: 'var(--board-grad-mid)' }} />
+          <stop offset="100%" style={{ stopColor: 'var(--board-grad-end)' }} />
         </linearGradient>
         <linearGradient id={`${uid}-rim`} x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#4f5d75" />
-          <stop offset="100%" stopColor="#1c222e" />
+          <stop offset="0%" style={{ stopColor: 'var(--board-rim-start)' }} />
+          <stop offset="100%" style={{ stopColor: 'var(--board-rim-end)' }} />
         </linearGradient>
         <radialGradient id={`${uid}-pit`} cx="50%" cy="62%" r="58%">
-          <stop offset="0%" stopColor="#222936" />
-          <stop offset="70%" stopColor="#181d27" />
-          <stop offset="100%" stopColor="#11151d" />
+          <stop offset="0%" style={{ stopColor: 'var(--pit-grad-start)' }} />
+          <stop offset="70%" style={{ stopColor: 'var(--pit-grad-mid)' }} />
+          <stop offset="100%" style={{ stopColor: 'var(--pit-grad-end)' }} />
         </radialGradient>
         <radialGradient id={`${uid}-black`} cx="34%" cy="28%" r="68%">
           <stop offset="0%" stopColor="#5e6a7d" />
@@ -603,7 +603,7 @@ export function HexBoard({
               textAnchor="middle"
               fontSize="11"
               fontWeight="600"
-              fill="#6c7b96"
+              fill="var(--coord-label)"
               fontFamily="var(--font-mono)"
               pointerEvents="none"
             >

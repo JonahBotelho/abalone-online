@@ -33,6 +33,13 @@ const MOVE_TIME_OPTIONS: { label: string; seconds: number | null }[] = [
   { label: '∞', seconds: null },
 ];
 
+const MOVE_LIMIT_OPTIONS: { label: string; limit: number | null }[] = [
+  { label: '50', limit: 50 },
+  { label: '100', limit: 100 },
+  { label: '250', limit: 250 },
+  { label: '∞', limit: null },
+];
+
 const INCREMENT_OPTIONS: number[] = [0, 3, 5, 10];
 
 const EMPTY_BOARD: BoardDto = {
@@ -61,10 +68,7 @@ export function SetupPage({
   const [incrementSeconds, setIncrementSeconds] = useState<number>(
     initialConfig.incrementSeconds ?? 3,
   );
-  const [moveLimitEnabled, setMoveLimitEnabled] = useState<boolean>(
-    initialConfig.moveLimit !== null && initialConfig.moveLimit !== undefined,
-  );
-  const [moveLimitValue, setMoveLimitValue] = useState<number>(initialConfig.moveLimit ?? 100);
+  const [moveLimit, setMoveLimit] = useState<number | null>(initialConfig.moveLimit ?? null);
   const [previewBoard, setPreviewBoard] = useState<BoardDto>(EMPTY_BOARD);
 
   useEffect(() => {
@@ -95,7 +99,7 @@ export function SetupPage({
       timePerPlayerSeconds,
       moveTimeSeconds,
       incrementSeconds: timePerPlayerSeconds === null ? 0 : incrementSeconds,
-      moveLimit: moveLimitEnabled ? Math.max(1, Math.min(2000, moveLimitValue || 100)) : null,
+      moveLimit,
       enableThreefoldRepetition: true,
     });
   }
@@ -268,33 +272,21 @@ export function SetupPage({
           <div>
             <div className="field-label">
               <span>Move Limit</span>
-              <span className="field-hint">Optional</span>
+              <span className="field-hint">
+                {moveLimit === null ? 'No turn limit' : 'Most captures wins if reached'}
+              </span>
             </div>
-            <div className="toggle-row">
-              <div>
-                <div className="toggle-title">Cap total turns</div>
-                <div className="toggle-sub">Most captures wins if reached</div>
-              </div>
-              <div className="toggle-controls">
-                <input
-                  type="number"
-                  min={1}
-                  max={2000}
-                  value={moveLimitValue}
-                  disabled={!moveLimitEnabled}
-                  onChange={(e) => setMoveLimitValue(Number(e.target.value))}
-                  className="limit-input"
-                  aria-label="Move limit"
-                />
+            <div className="seg seg-4">
+              {MOVE_LIMIT_OPTIONS.map((opt) => (
                 <button
+                  key={opt.label}
                   type="button"
-                  role="switch"
-                  aria-checked={moveLimitEnabled}
-                  aria-label="Toggle move limit"
-                  className={`switch${moveLimitEnabled ? ' on' : ''}`}
-                  onClick={() => setMoveLimitEnabled((v) => !v)}
-                />
-              </div>
+                  className={`seg-item${moveLimit === opt.limit ? ' active' : ''}`}
+                  onClick={() => setMoveLimit(opt.limit)}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
         </div>

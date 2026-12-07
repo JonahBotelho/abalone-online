@@ -1,8 +1,9 @@
 import {
   CircleHelp,
   Film,
+  Moon,
   Play,
-  Settings,
+  Sun,
   Trophy,
 } from 'lucide-react';
 
@@ -13,6 +14,8 @@ interface LeftRailProps {
   onToggleExpand: () => void;
   activeSection: NavSection;
   onNavigateHome: () => void;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
 }
 
 export function LeftRail({
@@ -20,7 +23,11 @@ export function LeftRail({
   onToggleExpand,
   activeSection,
   onNavigateHome,
+  theme,
+  onToggleTheme,
 }: LeftRailProps) {
+  const isDark = theme === 'dark';
+
   return (
     <aside className={`left-rail${expanded ? ' expanded' : ''}`} aria-label="Primary navigation">
       <button
@@ -34,13 +41,22 @@ export function LeftRail({
           <svg width="34" height="34" viewBox="0 0 40 40" fill="none">
             <polygon
               points="20,3 35,11.5 35,28.5 20,37 5,28.5 5,11.5"
-              stroke="#36def5"
+              stroke="var(--accent)"
               strokeWidth="2.2"
-              fill="#0f1c26"
+              fill={isDark ? '#0f1c26' : '#e0f2fe'}
             />
-            <polygon points="20,10 29,15 29,25 20,30 11,25 11,15" fill="#e8f7fb" />
-            <polygon points="20,10 29,15 20,20 11,15" fill="#ffffff" />
-            <polygon points="20,20 29,15 29,25 20,30" fill="#7ce9f8" />
+            <polygon
+              points="20,10 29,15 29,25 20,30 11,25 11,15"
+              fill={isDark ? '#e8f7fb' : '#0f172a'}
+            />
+            <polygon
+              points="20,10 29,15 20,20 11,15"
+              fill={isDark ? '#ffffff' : '#334155'}
+            />
+            <polygon
+              points="20,20 29,15 29,25 20,30"
+              fill={isDark ? '#7ce9f8' : '#0284c7'}
+            />
           </svg>
         </span>
         {expanded && <span className="rail-brand-text">Abalone Online</span>}
@@ -105,9 +121,17 @@ export function LeftRail({
 
       <div className="rail-spacer" />
 
-      <button type="button" className="rail-item" disabled title="Settings">
-        <Settings size={20} strokeWidth={1.8} />
-        {expanded && <span className="rail-item-label">Settings</span>}
+      <button
+        type="button"
+        className="rail-item"
+        onClick={onToggleTheme}
+        aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      >
+        {isDark ? <Sun size={20} strokeWidth={1.8} /> : <Moon size={20} strokeWidth={1.8} />}
+        {expanded && (
+          <span className="rail-item-label">{isDark ? 'Light Mode' : 'Dark Mode'}</span>
+        )}
       </button>
     </aside>
   );
