@@ -99,6 +99,70 @@ button:disabled {
   background: radial-gradient(circle at 44% 50%, #182030 0%, #111620 55%, #0d1119 100%);
 }
 
+.account-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+}
+
+.account-dialog::backdrop { background: rgb(7 12 21 / 76%); }
+
+.account-heading, .account-actions, .history-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.account-heading { justify-content: space-between; }
+.account-dialog p { margin: 12px 0; }
+.account-form { display: grid; gap: 12px; margin: 16px 0; }
+.account-form label { display: grid; gap: 5px; }
+.account-form small { color: var(--text-secondary); }
+.account-form input {
+  min-width: 0;
+  padding: 10px 12px;
+  color: var(--text-primary);
+  background: var(--bg-card-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.history-view {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: clamp(16px, 4vw, 48px);
+}
+
+.history-view h1 { margin-bottom: 16px; }
+.history-view p { margin-bottom: 12px; }
+.history-list { display: grid; gap: 8px; max-width: 780px; list-style: none; }
+.history-match {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 12px 16px;
+  text-align: left;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.history-match:hover { border-color: var(--accent); }
+.history-match-detail { color: var(--text-secondary); font-size: 0.875rem; }
+.history-controls { margin-top: 14px; }
+.replay-view > .btn-secondary { margin-bottom: 16px; }
+.replay-board { width: min(100%, 520px); }
+
 /* Left Expandable Icon Rail */
 .left-rail {
   width: 68px;

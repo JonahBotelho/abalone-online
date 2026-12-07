@@ -36,7 +36,8 @@ public sealed record OnlineRoomSnapshot(
     RulesDto Rules,
     DrawOfferDto? PendingDrawOffer,
     IReadOnlyList<Guid> RematchReadyPlayerIds,
-    IReadOnlyList<RoomEventDto> Events);
+    IReadOnlyList<RoomEventDto> Events,
+    DateTimeOffset? RecoveryExpiresAtUtc = null);
 
 public sealed record RoomSummaryDto(
     string RoomCode, string Phase, string BoardType, bool HasOpenSeat, string? HostDisplayName);

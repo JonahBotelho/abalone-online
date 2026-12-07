@@ -7,6 +7,12 @@ public sealed class TurnTimeoutWorker(
     TimeProvider timeProvider,
     ILogger<TurnTimeoutWorker> logger) : BackgroundService
 {
+    public override async Task StartAsync(CancellationToken cancellationToken)
+    {
+        await manager.RestoreRoomsAsync(cancellationToken);
+        await base.StartAsync(cancellationToken);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500), timeProvider);

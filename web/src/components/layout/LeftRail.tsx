@@ -5,6 +5,7 @@ import {
   Play,
   Sun,
   Trophy,
+  UserRound,
 } from 'lucide-react';
 
 export type NavSection = 'play' | 'leaderboard' | 'history' | 'howToPlay';
@@ -14,6 +15,9 @@ interface LeftRailProps {
   onToggleExpand: () => void;
   activeSection: NavSection;
   onNavigateHome: () => void;
+  onNavigateHistory: () => void;
+  accountSignedIn: boolean;
+  onAccount: () => void;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
 }
@@ -23,6 +27,9 @@ export function LeftRail({
   onToggleExpand,
   activeSection,
   onNavigateHome,
+  onNavigateHistory,
+  accountSignedIn,
+  onAccount,
   theme,
   onToggleTheme,
 }: LeftRailProps) {
@@ -91,16 +98,12 @@ export function LeftRail({
         <button
           type="button"
           className={`rail-item${activeSection === 'history' ? ' active' : ''}`}
-          disabled
-          title="Match History & Replays (Stage 4)"
+          onClick={onNavigateHistory}
+          aria-label="History"
+          title="Match History and Replays"
         >
           <Film size={20} strokeWidth={1.8} />
-          {expanded && (
-            <>
-              <span className="rail-item-label">History</span>
-              <span className="rail-stage-tag">S4</span>
-            </>
-          )}
+          {expanded && <span className="rail-item-label">History</span>}
         </button>
 
         <button
@@ -120,6 +123,12 @@ export function LeftRail({
       </nav>
 
       <div className="rail-spacer" />
+
+      <button type="button" className="rail-item" onClick={onAccount}
+        aria-label={accountSignedIn ? 'Account' : 'Sign in'} title={accountSignedIn ? 'Account' : 'Sign in'}>
+        <UserRound size={20} strokeWidth={1.8} />
+        {expanded && <span className="rail-item-label">{accountSignedIn ? 'Account' : 'Sign in'}</span>}
+      </button>
 
       <button
         type="button"

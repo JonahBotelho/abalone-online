@@ -13,12 +13,37 @@ public sealed class OnlineRoomManager(
     TimeProvider timeProvider,
     IGameNotifier notifier,
     OnlineRoomOptions? options = null,
-    Func<string>? roomCodeGenerator = null)
+    Func<string>? roomCodeGenerator = null,
+    IOnlineGameStore? store = null)
 {
     private const string RoomCodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private readonly ConcurrentDictionary<string, OnlineRoom> rooms = new(StringComparer.Ordinal);
     private readonly OnlineRoomOptions roomOptions = options ?? new OnlineRoomOptions();
     private readonly Func<string> generateRoomCode = roomCodeGenerator ?? GenerateRoomCode;
+
+    public async Task RestoreRoomsAsync(CancellationToken ct = default)
+    {
+        if (store is null)
+            return;
+
+        foreach (var state in await store.LoadRoomsAsync(ct))
+        {
+            var now = timeProvider.GetUtcNow();
+            var room = new OnlineRoom(state.Code, state.HostPlayerId, state.BoardType, state.Settings);
+            room.Restore(state);
+            if (room.Phase is RoomPhase.Finished or RoomPhase.Cancelled &&
+                now - room.LastUpdatedAtUtc >= roomOptions.IdleRoomTtl)
+            {
+                await store.RemoveRoomAsync(room.Code, room.GameId, ct);
+                continue;
+            }
+
+            room.BeginRecovery(now, roomOptions.DisconnectGracePeriod, state.TurnElapsedSeconds);
+            await PersistAsync(room, now);
+            room.RefreshSummary();
+            rooms.TryAdd(room.Code, room);
+        }
+    }
 
     public async Task<OnlineRoomSnapshot> CreateRoomAsync(Guid hostPlayerId, CreateRoomRequest request,
         CancellationToken ct = default)
@@ -53,7 +78,6 @@ public sealed class OnlineRoomManager(
             ct.ThrowIfCancellationRequested();
             var room = new OnlineRoom(NormalizeCode(generateRoomCode()), hostPlayerId, boardType, request);
             room.SetSeat(NewSeat(hostPlayerId, name, color));
-            room.RefreshSummary();
             await room.Gate.WaitAsync(ct);
             try
             {
@@ -264,7 +288,7 @@ public sealed class OnlineRoomManager(
         await room.Gate.WaitAsync(ct);
         try
         {
-            if (!IsRegistered(room) || room.Phase == RoomPhase.Cancelled ||
+            if (!await ReloadIfNeededAsync(room, ct) || room.Phase == RoomPhase.Cancelled ||
                 room.FindSeat(playerId) is not { IsConnected: true } seat)
                 return;
 
@@ -294,13 +318,15 @@ public sealed class OnlineRoomManager(
             await room.Gate.WaitAsync(ct);
             try
             {
-                if (!IsRegistered(room))
+                if (!await ReloadIfNeededAsync(room, ct))
                     continue;
 
                 var now = timeProvider.GetUtcNow();
                 if (room.Phase is RoomPhase.Finished or RoomPhase.Cancelled &&
                     now - room.LastUpdatedAtUtc >= roomOptions.IdleRoomTtl)
                 {
+                    if (store is not null)
+                        await store.RemoveRoomAsync(room.Code, room.GameId, ct);
                     rooms.TryRemove(room.Code, out _);
                     updated++;
                 }
@@ -308,6 +334,12 @@ public sealed class OnlineRoomManager(
                 {
                     await PublishAsync(room, now);
                     updated++;
+                }
+                else if (store is not null && room.IsPlaying && room.RecoveryExpiresAtUtc is null &&
+                    (room.MoveTimeSeconds.HasValue || room.RemainingSeconds(room.Game.Board.SideToMove).HasValue) &&
+                    now - room.LastCheckpointAtUtc >= roomOptions.ClockCheckpointInterval)
+                {
+                    await PersistAsync(room, now);
                 }
             }
             finally
@@ -328,7 +360,7 @@ public sealed class OnlineRoomManager(
         await room.Gate.WaitAsync(ct);
         try
         {
-            if (!IsRegistered(room))
+            if (!await ReloadIfNeededAsync(room, ct))
                 throw RoomNotFound();
             return await operation(room, timeProvider.GetUtcNow());
         }
@@ -341,6 +373,8 @@ public sealed class OnlineRoomManager(
     private async Task<OnlineRoomSnapshot> PublishAsync(OnlineRoom room, DateTimeOffset now, bool removeCancelled = true)
     {
         room.LastUpdatedAtUtc = now;
+        var removeRoom = removeCancelled && room.Phase == RoomPhase.Cancelled;
+        await PersistAsync(room, now, removeRoom);
         room.RefreshSummary();
         var snapshot = room.ToSnapshot();
         try
@@ -351,9 +385,55 @@ public sealed class OnlineRoomManager(
         }
         finally
         {
-            if (removeCancelled && room.Phase == RoomPhase.Cancelled)
+            if (removeRoom)
                 rooms.TryRemove(room.Code, out _);
         }
+    }
+
+    private async Task PersistAsync(OnlineRoom room, DateTimeOffset now, bool removeRoom = false)
+    {
+        if (store is null)
+            return;
+
+        var state = room.Capture(now);
+        try
+        {
+            // Once a mutation begins under the gate, finish the commit even if the caller disconnects.
+            await store.SaveAsync(state, removeRoom, CancellationToken.None);
+            room.Committed = state;
+            room.LastCheckpointAtUtc = now;
+        }
+        catch
+        {
+            if (room.Committed is not { } committed)
+                rooms.TryRemove(room.Code, out _);
+            else
+            {
+                room.Restore(committed);
+                room.NeedsReload = true;
+            }
+            throw;
+        }
+    }
+
+    private async Task<bool> ReloadIfNeededAsync(OnlineRoom room, CancellationToken ct)
+    {
+        if (!IsRegistered(room))
+            return false;
+        if (!room.NeedsReload)
+            return true;
+
+        // The database may have committed before the connection failed.
+        var state = await store!.LoadRoomAsync(room.Code, ct);
+        if (state is null)
+        {
+            rooms.TryRemove(room.Code, out _);
+            return false;
+        }
+        room.Restore(state);
+        room.Committed = state;
+        room.NeedsReload = false;
+        return true;
     }
 
     private bool SettleExpired(OnlineRoom room, DateTimeOffset now)
@@ -367,6 +447,20 @@ public sealed class OnlineRoomManager(
 
         if (!room.IsPlaying)
             return false;
+
+        if (room.RecoveryExpiresAtUtc is { } deadline)
+        {
+            if (now < deadline)
+                return false;
+
+            PlayerColor? absent = room.BlackSeat?.IsConnected == true ? PlayerColor.White
+                : room.WhiteSeat?.IsConnected == true ? PlayerColor.Black : null;
+            ChargeActiveTurn(room, now);
+            room.Game.ApplyAbandonment(absent);
+            room.Finish();
+            AddEvent(room, "The match was abandoned during server recovery", now);
+            return true;
+        }
 
         var turnChanged = SettleClockExpiry(room, now);
         if (!room.IsPlaying)
@@ -431,6 +525,7 @@ public sealed class OnlineRoomManager(
     private void Reconnect(OnlineRoom room, RoomSeatDto seat, DateTimeOffset now)
     {
         room.SetSeat(seat with { IsConnected = true, DisconnectedAtUtc = null, GraceExpiresAtUtc = null });
+        room.ResumeAfterRecovery(now);
         AddEvent(room, $"{seat.DisplayName} reconnected", now);
     }
 
@@ -453,6 +548,8 @@ public sealed class OnlineRoomManager(
     {
         if (!room.IsPlaying)
             throw new OnlineRoomException(409, "game_ended", "The game is not in progress.");
+        if (room.RecoveryExpiresAtUtc.HasValue)
+            throw new OnlineRoomException(409, "room_recovering", "Wait for both players to reconnect.");
     }
 
     private static OnlineRoomException RoomNotFound() => new(404, "room_not_found", "The room was not found.");

@@ -51,7 +51,7 @@ function formatReason(
     case 'timeout':
       return `Clock Expired · ${winnerName}`;
     case 'abandoned':
-      return `Opponent Disconnected · ${winnerName}`;
+      return winner ? `Player Disconnected · ${winnerName}` : 'Neither player reconnected after the server restarted';
     case 'draw_agreed':
       return 'Game ended by mutual draw agreement';
     case 'threefold_repetition':
@@ -99,7 +99,7 @@ export function EndGameModal({
   const { status, board, moves } = snapshot;
   const isPersonalMode = mode === 'local_ai' || mode === 'online';
   const title =
-    status.state === 'draw'
+    status.reason === 'abandoned' && status.winner === null ? 'Match abandoned' : status.state === 'draw'
       ? 'Draw'
       : isPersonalMode
         ? status.winner === humanSide

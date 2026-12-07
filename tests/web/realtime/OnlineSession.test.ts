@@ -1,6 +1,5 @@
 import {
   extractRoomCodeFromPath,
-  getOrCreatePlayerId,
   getSavedDisplayName,
   normalizeRoomCode,
   saveDisplayName,
@@ -161,24 +160,10 @@ describe('player identity and room links', () => {
     expect(extractRoomCodeFromPath(path)).toBe(expected);
   });
 
-  it('creates and persists a valid UUID and reuses a previously stored UUID', () => {
-    const storage = memoryStorage();
-    const id = getOrCreatePlayerId(storage);
-    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(storage.getItem('abalone-player-id')).toBe(id);
-    expect(getOrCreatePlayerId(storage)).toBe(id);
-
-    storage.setItem('abalone-player-id', playerId);
-    expect(getOrCreatePlayerId(storage)).toBe(playerId);
-  });
-
-  it('uses a stable in-memory ID when storage reads or writes throw', () => {
+  it('still accepts a display name when browser storage is blocked', () => {
     const storage = memoryStorage();
     storage.setItem = () => { throw new Error('Quota exceeded'); };
-    const id = getOrCreatePlayerId(storage);
-    expect(getOrCreatePlayerId(storage)).toBe(id);
     storage.getItem = () => { throw new Error('Storage blocked'); };
-    expect(getOrCreatePlayerId(storage)).toBe(id);
     expect(saveDisplayName(' Guest ', storage)).toBe('Guest');
     expect(getSavedDisplayName(storage)).toBe('Player');
   });
@@ -254,7 +239,7 @@ describe('OnlineSession', () => {
 
   beforeEach(() => {
     transport = new FakeTransport();
-    session = new OnlineSession(playerId, transport);
+    session = new OnlineSession(transport);
   });
 
   async function createRoom() {
@@ -268,7 +253,6 @@ describe('OnlineSession', () => {
 
     await expect(createRoom()).resolves.toBe(snapshot);
 
-    expect(session.getPlayerId()).toBe(playerId);
     expect(transport.connect).toHaveBeenCalledOnce();
     expect(transport.call).toHaveBeenCalledExactlyOnceWith('CreateRoom', request);
     expect(listener).toHaveBeenCalledExactlyOnceWith(snapshot);
@@ -452,7 +436,7 @@ describe('OnlineSession', () => {
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(new Response(null, { status: 503 }));
     vi.stubGlobal('fetch', fetchMock);
-    session = new OnlineSession(playerId, transport, 'https://api.example.test/');
+    session = new OnlineSession(transport, 'https://api.example.test/');
 
     await expect(session.getRoomSummary(formattedCode)).resolves.toEqual(roomSummary);
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`https://api.example.test/api/rooms/${roomCode}`);

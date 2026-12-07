@@ -4,10 +4,16 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>AbaloneOnline-Api</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
     <ProjectReference Include="..\Abalone.Application\Abalone.Application.csproj" />
+    <ProjectReference Include="..\Abalone.Infrastructure\Abalone.Infrastructure.csproj" />
     <ProjectReference Include="..\Abalone.Engine\Abalone.Engine.csproj" />
   </ItemGroup>
 </Project>

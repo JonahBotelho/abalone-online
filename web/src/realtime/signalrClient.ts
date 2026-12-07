@@ -43,11 +43,12 @@ export class SignalRTransport implements OnlineTransport {
   private readonly roomListeners = new Set<(snapshot: OnlineRoomSnapshot) => void>();
   private readonly reconnectListeners = new Set<() => void>();
 
-  constructor(playerId: string, baseUrl?: string) {
+  constructor(accessTokenFactory: () => Promise<string>, baseUrl?: string) {
     this.connection = new HubConnectionBuilder()
-      .withUrl(`${resolveApiBaseUrl(baseUrl)}/hubs/game?playerId=${encodeURIComponent(playerId)}`)
+      .withUrl(`${resolveApiBaseUrl(baseUrl)}/hubs/game`, { accessTokenFactory })
       .configureLogging(LogLevel.Warning)
-      .withAutomaticReconnect([0, 1000, 2000, 5000, 10000])
+      .withAutomaticReconnect({ nextRetryDelayInMilliseconds: ({ previousRetryCount, elapsedMilliseconds }) =>
+        elapsedMilliseconds >= 120_000 ? null : [0, 1000, 2000, 5000][previousRetryCount] ?? 5000 })
       .build();
 
     this.connection.onreconnecting(() => this.setConnectionState('reconnecting'));

@@ -27,6 +27,11 @@ internal sealed class OnlineRoom(string code, Guid hostPlayerId, BoardType board
     public HashSet<Guid> RematchReadyPlayerIds { get; } = [];
     public DateTimeOffset TurnStartedAtUtc { get; set; }
     public DateTimeOffset LastUpdatedAtUtc { get; set; }
+    public DateTimeOffset? RecoveryExpiresAtUtc { get; private set; }
+    private double? pausedTurnElapsedSeconds;
+    public DateTimeOffset LastCheckpointAtUtc { get; set; }
+    public StoredRoom? Committed { get; set; }
+    public bool NeedsReload { get; set; }
     public volatile RoomSummaryDto? Summary;
 
     public int IncrementSeconds => request.IncrementSeconds ?? 0;
@@ -63,6 +68,8 @@ internal sealed class OnlineRoom(string code, Guid hostPlayerId, BoardType board
     {
         Phase = RoomPhase.Finished;
         PendingDrawOffer = null;
+        RecoveryExpiresAtUtc = null;
+        pausedTurnElapsedSeconds = null;
     }
 
     public void StartRematch(DateTimeOffset now)
@@ -86,7 +93,81 @@ internal sealed class OnlineRoom(string code, Guid hostPlayerId, BoardType board
             events.Dequeue();
     }
 
-    public double ElapsedSeconds(DateTimeOffset now) => Math.Max(0, (now - TurnStartedAtUtc).TotalSeconds);
+    public double ElapsedSeconds(DateTimeOffset now) =>
+        pausedTurnElapsedSeconds ?? Math.Max(0, (now - TurnStartedAtUtc).TotalSeconds);
+
+    public StoredRoom Capture(DateTimeOffset now) => new(
+        Code, GameId, HostPlayerId, boardType, request, ToToken(Phase), BlackSeat, WhiteSeat,
+        PendingDrawOffer, RematchReadyPlayerIds.ToArray(), events.ToArray(), moves.ToArray(), Game.Outcome,
+        blackRemainingSeconds, whiteRemainingSeconds, TurnStartedAtUtc, LastUpdatedAtUtc,
+        IsPlaying ? ElapsedSeconds(now) : 0, RecoveryExpiresAtUtc);
+
+    public void Restore(StoredRoom state)
+    {
+        GameId = state.GameId;
+        Phase = Enum.Parse<RoomPhase>(state.Phase, ignoreCase: true);
+        BlackSeat = state.BlackSeat;
+        WhiteSeat = state.WhiteSeat;
+        PendingDrawOffer = state.PendingDrawOffer;
+        RematchReadyPlayerIds.Clear();
+        RematchReadyPlayerIds.UnionWith(state.RematchReadyPlayerIds);
+        events.Clear();
+        foreach (var entry in state.Events)
+            events.Enqueue(entry);
+
+        moves.Clear();
+        moves.AddRange(state.Moves);
+        Game = new GameState(Openings.CreateBoard(boardType), new(request.MoveLimit));
+        foreach (var move in moves)
+            ApplyRecordedTurn(Game, move);
+        if (Game.Outcome.Status == GameStatus.InProgress && state.Outcome.Status != GameStatus.InProgress)
+        {
+            var loser = state.Outcome.Status == GameStatus.BlackWon ? PlayerColor.White : PlayerColor.Black;
+            switch (state.Outcome.Reason)
+            {
+                case GameEndReason.Resignation: Game.Resign(loser); break;
+                case GameEndReason.Timeout: Game.ApplyTimeout(loser); break;
+                case GameEndReason.DrawAgreed: Game.AgreeDraw(); break;
+                case GameEndReason.Abandoned:
+                    Game.ApplyAbandonment(state.Outcome.Status == GameStatus.Draw ? null : loser);
+                    break;
+            }
+        }
+        if (Game.Outcome != state.Outcome)
+            throw new InvalidOperationException($"Could not restore the saved outcome of game {GameId}.");
+
+        blackRemainingSeconds = state.BlackRemainingSeconds;
+        whiteRemainingSeconds = state.WhiteRemainingSeconds;
+        TurnStartedAtUtc = state.TurnStartedAtUtc;
+        LastUpdatedAtUtc = state.LastUpdatedAtUtc;
+        RecoveryExpiresAtUtc = state.RecoveryExpiresAtUtc;
+        pausedTurnElapsedSeconds = RecoveryExpiresAtUtc.HasValue ? state.TurnElapsedSeconds : null;
+        RefreshSummary();
+    }
+
+    public void BeginRecovery(DateTimeOffset now, TimeSpan grace, double savedElapsed)
+    {
+        var deadline = now + grace;
+        if (BlackSeat is not null)
+            BlackSeat = BlackSeat with { IsConnected = false, DisconnectedAtUtc = now, GraceExpiresAtUtc = deadline };
+        if (WhiteSeat is not null)
+            WhiteSeat = WhiteSeat with { IsConnected = false, DisconnectedAtUtc = now, GraceExpiresAtUtc = deadline };
+        if (IsPlaying)
+        {
+            pausedTurnElapsedSeconds = savedElapsed;
+            RecoveryExpiresAtUtc = deadline;
+        }
+    }
+
+    public void ResumeAfterRecovery(DateTimeOffset now)
+    {
+        if (RecoveryExpiresAtUtc is null || BlackSeat?.IsConnected != true || WhiteSeat?.IsConnected != true)
+            return;
+
+        TurnStartedAtUtc = now - TimeSpan.FromSeconds(ElapsedSeconds(now));
+        RecoveryExpiresAtUtc = null;
+        pausedTurnElapsedSeconds = null;
+    }
 
     public double? RemainingSeconds(PlayerColor player) =>
         player == PlayerColor.Black ? blackRemainingSeconds : whiteRemainingSeconds;
@@ -112,29 +193,40 @@ internal sealed class OnlineRoom(string code, Guid hostPlayerId, BoardType board
     public OnlineRoomSnapshot ToSnapshot()
     {
         var board = Game.Board;
-        var boardDto = new BoardDto(
-            board.GetMarbles().ToDictionary(entry => entry.Key.ToNotation(), entry => ToToken(entry.Value)),
-            ToToken(board.SideToMove), board.BlackCaptured, board.WhiteCaptured, board.TurnNumber);
-        LegalMoveDto[] legalMoves = IsPlaying
+        LegalMoveDto[] legalMoves = IsPlaying && RecoveryExpiresAtUtc is null
             ? MoveGenerator.GenerateLegalMoves(board).Select(ToLegalMoveDto).ToArray()
             : [];
-        var winner = Game.Outcome.Status switch
-        {
-            GameStatus.BlackWon => "black",
-            GameStatus.WhiteWon => "white",
-            _ => null
-        };
-        var activeTurnStartedAtUtc = IsPlaying && (request.TimePerPlayerSeconds.HasValue || MoveTimeSeconds.HasValue)
+        var activeTurnStartedAtUtc = IsPlaying && RecoveryExpiresAtUtc is null &&
+            (request.TimePerPlayerSeconds.HasValue || MoveTimeSeconds.HasValue)
             ? (DateTimeOffset?)TurnStartedAtUtc
             : null;
 
         return new OnlineRoomSnapshot(Code, GameId, ToToken(Phase), ToToken(boardType), BlackSeat, WhiteSeat,
-            boardDto, legalMoves, moves.ToArray(),
-            new GameStatusDto(ToToken(Game.Outcome.Status), ToToken(Game.Outcome.Reason), winner),
+            ToBoardDto(board), legalMoves, moves.ToArray(), ToStatusDto(Game.Outcome),
             new ClockStateDto(request.TimePerPlayerSeconds, IncrementSeconds, blackRemainingSeconds,
-                whiteRemainingSeconds, activeTurnStartedAtUtc, MoveTimeSeconds),
+                whiteRemainingSeconds, activeTurnStartedAtUtc, MoveTimeSeconds, pausedTurnElapsedSeconds),
             new RulesDto(Game.Options.MoveLimit, Game.Options.EnableThreefoldRepetition), PendingDrawOffer,
-            RematchReadyPlayerIds.ToArray(), events.ToArray());
+            RematchReadyPlayerIds.ToArray(), events.ToArray(), RecoveryExpiresAtUtc);
+    }
+
+    internal static BoardDto ToBoardDto(BoardState board) => new(
+        board.GetMarbles().ToDictionary(entry => entry.Key.ToNotation(), entry => ToToken(entry.Value)),
+        ToToken(board.SideToMove), board.BlackCaptured, board.WhiteCaptured, board.TurnNumber);
+
+    internal static GameStatusDto ToStatusDto(GameOutcome outcome) => new(
+        ToToken(outcome.Status), ToToken(outcome.Reason), outcome.Status switch
+        {
+            GameStatus.BlackWon => "black",
+            GameStatus.WhiteWon => "white",
+            _ => null
+        });
+
+    internal static void ApplyRecordedTurn(GameState game, MoveRecordDto move)
+    {
+        if (move.Kind == "pass")
+            game.PassTurn();
+        else
+            game.ApplyMove(move.Notation);
     }
 
     private static LegalMoveDto ToLegalMoveDto(Move move) => new(

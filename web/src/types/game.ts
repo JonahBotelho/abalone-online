@@ -59,6 +59,7 @@ export interface ClockStateDto {
   whiteRemainingSeconds: number | null;
   activeTurnStartedAtUtc: string | null;
   moveTimeSeconds?: number | null;
+  pausedTurnElapsedSeconds?: number | null;
 }
 
 export interface RulesDto {
@@ -116,6 +117,7 @@ export interface OnlineRoomSnapshot extends GameSnapshotDto {
   pendingDrawOffer: DrawOfferDto | null;
   rematchReadyPlayerIds: readonly string[];
   events: readonly RoomEventDto[];
+  recoveryExpiresAtUtc?: string | null;
 }
 
 export interface RoomSummaryDto {

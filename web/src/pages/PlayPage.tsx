@@ -75,11 +75,14 @@ export function PlayPage({
   const isGameOver = snapshot.status.state !== 'in_progress';
   const isAiMode = mode === 'local_ai';
   const isOnline = mode === 'online';
+  const recoveryDeadline = onlineRoom?.recoveryExpiresAtUtc;
+  const recovering = Boolean(recoveryDeadline);
   const isAiTurn = isAiMode && snapshot.board.sideToMove !== humanSide;
   const isMyOnlineTurn = !isOnline || snapshot.board.sideToMove === humanSide;
   const boardInteractive =
     !busy &&
     !aiThinking &&
+    !recovering &&
     !isGameOver &&
     !isAiTurn &&
     (!isOnline || (isMyOnlineTurn && connectionState === 'connected'));
@@ -133,25 +136,24 @@ export function PlayPage({
     (snapshot.clocks.moveTimeSeconds !== null && snapshot.clocks.moveTimeSeconds !== undefined);
 
   useEffect(() => {
-    if (isGameOver || (!hasAnyTimer && !opponentDisconnected)) {
+    if (isGameOver || (!hasAnyTimer && !opponentDisconnected && !recovering)) {
       return;
     }
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 100);
     return () => window.clearInterval(id);
-  }, [isGameOver, hasAnyTimer, opponentDisconnected, snapshot.clocks.activeTurnStartedAtUtc]);
+  }, [isGameOver, hasAnyTimer, opponentDisconnected, recovering, snapshot.clocks.activeTurnStartedAtUtc]);
 
   const { blackClock, whiteClock, moveClock } = useMemo(() => {
     const baseBlack = snapshot.clocks.blackRemainingSeconds;
     const baseWhite = snapshot.clocks.whiteRemainingSeconds;
     const baseMove = snapshot.clocks.moveTimeSeconds ?? null;
-    if (isGameOver || !hasAnyTimer || !snapshot.clocks.activeTurnStartedAtUtc) {
+    const started = snapshot.clocks.activeTurnStartedAtUtc;
+    const pausedElapsed = snapshot.clocks.pausedTurnElapsedSeconds;
+    if (isGameOver || !hasAnyTimer || (!started && pausedElapsed == null)) {
       return { blackClock: baseBlack, whiteClock: baseWhite, moveClock: baseMove };
     }
-    const elapsed = Math.max(
-      0,
-      (nowMs - Date.parse(snapshot.clocks.activeTurnStartedAtUtc)) / 1000,
-    );
+    const elapsed = pausedElapsed ?? Math.max(0, (nowMs - Date.parse(started!)) / 1000);
     const nextMove = baseMove === null ? null : Math.max(0, baseMove - elapsed);
     if (snapshot.board.sideToMove === 'black') {
       return {
@@ -289,7 +291,14 @@ export function PlayPage({
           </div>
         )}
 
-        {opponentDisconnected && (
+        {recovering && recoveryDeadline && (
+          <div className="status-banner warning" role="status" data-testid="server-recovery-banner">
+            <WifiOff size={15} />
+            <span>Clocks paused until both players reconnect · {formatClock(Math.max(0, (Date.parse(recoveryDeadline) - nowMs) / 1000))}</span>
+          </div>
+        )}
+
+        {opponentDisconnected && !recovering && (
           <div className="status-banner warning" role="status" data-testid="opponent-disconnect-banner">
             <AlertTriangle size={15} />
             <span>
@@ -332,7 +341,7 @@ export function PlayPage({
                   </button>
                 )}
               </>
-            ) : aiThinking || isAiTurn ? (
+            ) : recovering ? <span>Match paused</span> : aiThinking || isAiTurn ? (
               <span className="thinking-status">
                 <span className="thinking-dot" aria-hidden="true" />
                 Sumito-Q is thinking...
@@ -366,7 +375,7 @@ export function PlayPage({
           </div>
         </div>
 
-        {pendingDrawOfferedByOpponent && !isGameOver && onRespondDraw && (
+        {pendingDrawOfferedByOpponent && !isGameOver && !recovering && onRespondDraw && (
           <div className="draw-offer-bar" role="status" data-testid="incoming-draw-offer">
             <div className="draw-offer-copy">
               <Handshake size={16} />
@@ -397,7 +406,7 @@ export function PlayPage({
 
         <PlayerBar {...playerProps(bottomColor)} />
 
-        {resignConfirmOpen && !isGameOver && (
+        {resignConfirmOpen && !isGameOver && !recovering && (
           <div
             className="modal-backdrop"
             role="dialog"
@@ -468,7 +477,7 @@ export function PlayPage({
         aiDifficulty={aiDifficulty}
         engineInfo={engineInfo}
         snapshot={snapshot}
-        busy={busy}
+        busy={busy || recovering}
         onlineRoom={onlineRoom}
         connectionState={connectionState}
         pendingDrawOfferedByMe={pendingDrawOfferedByMe}

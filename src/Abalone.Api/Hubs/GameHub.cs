@@ -1,3 +1,4 @@
+using Abalone.Api.Auth;
 using Abalone.Application.Abstractions;
 using Abalone.Application.Contracts;
 using Abalone.Application.Games;
@@ -72,14 +73,7 @@ public sealed class GameHub(OnlineRoomManager manager, IConnectionTracker tracke
         tracker.LeaveRoom(Context.ConnectionId, roomCode);
     }
 
-    private Guid GetPlayerId()
-    {
-        var queryPlayerId = Context.GetHttpContext()?.Request.Query["playerId"];
-        if (Guid.TryParse(queryPlayerId?.ToString(), out var playerId) && playerId != Guid.Empty)
-            return playerId;
-
-        throw new HubException("invalid_player_id:A valid playerId query parameter is required.");
-    }
+    private Guid GetPlayerId() => PlayerTokens.PlayerId(Context.User!);
 
     private async Task SubscribeToRoomAsync(string roomCode)
     {

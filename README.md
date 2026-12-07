@@ -16,11 +16,12 @@ A browser-based implementation of the turn-based strategy board game **Abalone**
 - **Testing:** xUnit, Testcontainers, Vitest, Playwright
 - **Deployment:** Render Blueprint (`render.yaml`) — Static Site for `web/` and Docker Web Service for `src/`
 
-## Local Development (Stages 1–3)
+## Local Development (Stages 1–4)
 
 - **Stage 1:** Pure C# rules engine (`src/Abalone.Engine`), canonical conformance fixtures (`shared/conformance/`), in-memory pass-and-play dev API (`src/Abalone.Api`), and the interactive React + SVG board UI (`web/`).
 - **Stage 2:** Pinned Sumito-Q `v1.1.0` MT/ST WASM artifacts (`web/sumito-q.lock.json` + `web/scripts/fetch-sumito-q.mjs`), dedicated Web Worker with runtime `SharedArrayBuffer` MT/ST selection and thread capping (`web/src/ai/`), offline `LocalAiSession`, and WASM conformance tests (`tests/web/conformance.test.ts`).
 - **Stage 3:** Real-time private-room multiplayer (`src/Abalone.Application` + SignalR `GameHub` at `/hubs/game`, per-room `SemaphoreSlim(1, 1)` concurrency locks, `TimeProvider`-backed total/per-move clocks, 60-second disconnect reconnect grace window, mutual draw offers, and automatic color-swap rematches) wired to `OnlineSession` and the Online Setup / Private Room Lobby / Live Match UI in `web/`.
+- **Stage 4:** PostgreSQL stores online rooms, completed matches, and an append-only move log. Guests can join and play immediately. Register with email and password to keep the current guest's matches in History and open a replay. Each rematch has its own history entry. Replay access is limited to the accounts that played the match.
 
 ### Run Locally
 
@@ -29,26 +30,46 @@ A browser-based implementation of the turn-based strategy board game **Abalone**
    npm.cmd --prefix web install
    npm.cmd --prefix web run fetch:wasm
    ```
-2. Start the ASP.NET Core backend (`http://localhost:5180`, hosting `/hubs/game` SignalR + REST endpoints — required for **Online Player** and **Same Computer**):
+2. Start Docker Desktop and bring up the local PostgreSQL database. The database listens on `127.0.0.1:5432` and keeps its files in a named Docker volume.
+   ```powershell
+   docker compose up -d --wait
+   ```
+3. Start the ASP.NET Core backend at `http://localhost:5180`. It applies the EF Core migrations on startup and hosts the REST and SignalR endpoints used by **Online Player** and **Same Computer**.
    ```powershell
    dotnet run --project src/Abalone.Api
    ```
-3. Start the Vite dev server (`http://localhost:5173`, with `COOP`/`COEP` headers and `/api` + `/hubs` WebSocket proxy enabled):
+4. Start the Vite dev server (`http://localhost:5173`, with `COOP`/`COEP` headers and `/api` + `/hubs` WebSocket proxy enabled):
    ```powershell
    npm.cmd --prefix web run dev
    ```
    - **vs Bot** mode runs 100% client-side in WebAssembly—no backend server is required.
    - **Online Player** mode lets you create a 6-character private room, share the `/room/{code}` invite link with a second browser/incognito window (or another device), and play live over SignalR. The cancellation notice clears after five seconds.
+   - **History** lists your finished private matches when signed in. Register in the same browser session to carry over your guest matches. Two tabs in the same browser profile share one player identity.
+
+### Persistence and accounts
+
+- After an API restart, active rooms restore their last saved board, turn, and clocks. Both clocks pause until the two seated players reconnect within a fresh 60-second window. If one player returns, the other forfeits at the deadline. If neither returns, the result is abandonment without a winner.
+- The server saves clock progress on match changes and every five seconds during a timed turn. An abrupt shutdown can return time elapsed since the most recent successful save. The API rebuilds the board and repetition counts from the original opening and saved moves, including passes.
+- The development connection string is set in `src/Abalone.Api/appsettings.Development.json`. To override it locally, set `ConnectionStrings:Abalone` with `dotnet user-secrets` for `src/Abalone.Api`. The browser sends requests to the API and keeps its session in an HTTP-only cookie. Clearing the cookie loses access to a guest profile unless it has been upgraded to an account.
+- Development issues short-lived JWTs with a process-local signing key and restores browser sessions on the same host using ASP.NET Core Data Protection keys. Outside development, set `ConnectionStrings__Abalone` and a stable `Auth__SigningKey` of at least 32 bytes. Preserve the Data Protection key ring across restarts. Stage 4 serves browser sign-in through the same-origin dev proxy.
 
 ### Run Tests & Build
 
 ```powershell
-dotnet test AbaloneOnline.sln
+dotnet test AbaloneOnline.sln -c Release
 npm.cmd --prefix web test
 npm.cmd --prefix web run build
 ```
 
 *(On Windows PowerShell with restricted script execution policies, invoke `npm.cmd` rather than `npm`. `npm.cmd --prefix web run build` automatically fetches missing WASM artifacts via `prebuild`.)*
+
+The Stage 4 integration test uses Testcontainers and starts its own PostgreSQL instance. It needs Docker Desktop running and applies the migrations to that disposable database.
+
+To add a migration, use `dotnet-ef` 10 with the Infrastructure project and API startup project:
+
+```powershell
+dotnet ef migrations add MigrationName --project src/Abalone.Infrastructure --startup-project src/Abalone.Api --output-dir Persistence/Migrations -- --environment Development
+```
 
 ## Planned Repository Layout
 

@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchCancelledError } from './ai/aiClient';
+import { AccountDialog } from './components/account/AccountDialog';
 import { LeftRail } from './components/layout/LeftRail';
+import { HistoryPage } from './pages/HistoryPage';
 import { PlayPage } from './pages/PlayPage';
 import { RoomLobbyPage } from './pages/RoomLobbyPage';
 import { SetupPage } from './pages/SetupPage';
-import { extractRoomCodeFromPath, getOrCreatePlayerId } from './realtime/playerIdentity';
+import { AccountClient, type PlayerProfile } from './realtime/accountClient';
+import { extractRoomCodeFromPath } from './realtime/playerIdentity';
+import { SignalRTransport } from './realtime/signalrClient';
 import { LocalAiSession } from './session/LocalAiSession';
 import { ApiError, LocalPassAndPlaySession } from './session/LocalPassAndPlaySession';
 import { getPlayerColorInRoom, OnlineSession, toGameSnapshot } from './session/OnlineSession';
@@ -78,10 +82,16 @@ function updateBrowserPath(path: string) {
 }
 
 export default function App() {
-  const playerId = useMemo(() => getOrCreatePlayerId(), []);
+  const account = useMemo(() => new AccountClient(), []);
   const aiSession = useMemo(() => new LocalAiSession(), []);
   const passAndPlaySession = useMemo(() => new LocalPassAndPlaySession(), []);
   const onlineSessionRef = useRef<OnlineSession | null>(null);
+  const priorProfile = useRef<PlayerProfile | null>(null);
+  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [sessionRevision, setSessionRevision] = useState(0);
+  const [showHistory, setShowHistory] = useState(false);
+  const [accountDialog, setAccountDialog] = useState<'account' | 'history' | null>(null);
+  const playerId = profile?.playerId ?? '';
 
   const [railExpanded, setRailExpanded] = useState(true);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -123,9 +133,31 @@ export default function App() {
     }
   }, [theme]);
 
+  useEffect(() => {
+    const unsubscribe = account.subscribe((current) => {
+      const old = priorProfile.current;
+      priorProfile.current = current;
+      setProfile(current);
+      if (old && old.playerId !== current?.playerId) {
+        setOnlineRoom(null);
+        setInitialRoomCode('');
+        setShowHistory(false);
+        setBusy(false);
+        prevOnlineLegalMovesRef.current = [];
+        prevOnlineGameIdRef.current = null;
+        prevOnlineMoveCountRef.current = 0;
+        setLastRoomCode(null);
+        if (extractRoomCodeFromPath(window.location.pathname)) updateBrowserPath('/');
+        setSessionRevision((revision) => revision + 1);
+      }
+    });
+    void account.resumeKnownSession().catch(() => {});
+    return unsubscribe;
+  }, [account]);
+
   // Create, subscribe, auto-reconnect (/room/:code), and dispose OnlineSession safely under React StrictMode
   useEffect(() => {
-    const session = new OnlineSession(playerId);
+    const session = new OnlineSession(new SignalRTransport(() => account.hubToken()));
     onlineSessionRef.current = session;
     let cancelled = false;
     let cancellationNoticeTimer: number | undefined;
@@ -225,7 +257,7 @@ export default function App() {
       }
       void session.dispose();
     };
-  }, [playerId]);
+  }, [account, sessionRevision]);
 
   // Warm up Sumito-Q WASM worker on load so Setup displays MT/ST mode immediately
   useEffect(() => {
@@ -580,13 +612,26 @@ export default function App() {
       <LeftRail
         expanded={railExpanded}
         onToggleExpand={() => setRailExpanded((v) => !v)}
-        activeSection="play"
-        onNavigateHome={handleNewGame}
+        activeSection={showHistory ? 'history' : 'play'}
+        onNavigateHome={() => showHistory ? setShowHistory(false) : handleNewGame()}
+        onNavigateHistory={() => profile?.isGuest === false ? setShowHistory(true) : setAccountDialog('history')}
+        accountSignedIn={profile?.isGuest === false}
+        onAccount={() => setAccountDialog('account')}
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       />
 
-      {showLobby && onlineRoom ? (
+      {accountDialog && (
+        <AccountDialog account={account} profile={profile} forHistory={accountDialog === 'history'}
+          onClose={() => setAccountDialog(null)} onSignedIn={() => {
+            if (accountDialog === 'history') setShowHistory(true);
+            setAccountDialog(null);
+          }} />
+      )}
+
+      {showHistory && profile?.isGuest === false ? (
+        <HistoryPage account={account} key={profile.playerId} />
+      ) : showLobby && onlineRoom ? (
         <RoomLobbyPage
           room={onlineRoom}
           playerId={playerId}

@@ -26,7 +26,8 @@ public sealed record ClockStateDto(
     double? BlackRemainingSeconds,
     double? WhiteRemainingSeconds,
     DateTimeOffset? ActiveTurnStartedAtUtc,
-    int? MoveTimeSeconds = null);
+    int? MoveTimeSeconds = null,
+    double? PausedTurnElapsedSeconds = null);
 
 public sealed record RulesDto(int? MoveLimit, bool EnableThreefoldRepetition);
 

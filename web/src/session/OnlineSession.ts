@@ -1,5 +1,5 @@
 import { normalizeRoomCode } from '../realtime/playerIdentity';
-import { resolveApiBaseUrl, SignalRTransport, type OnlineTransport } from '../realtime/signalrClient';
+import { resolveApiBaseUrl, type OnlineTransport } from '../realtime/signalrClient';
 import type {
   ConnectionState,
   CreateRoomRequest,
@@ -10,7 +10,6 @@ import type {
 } from '../types/game';
 
 export class OnlineSession {
-  private readonly transport: OnlineTransport;
   private readonly unsubscribeTransport: readonly (() => void)[];
   private readonly snapshotListeners = new Set<(snapshot: OnlineRoomSnapshot) => void>();
   private readonly stateListeners = new Set<(state: ConnectionState) => void>();
@@ -19,8 +18,7 @@ export class OnlineSession {
   private roomRevision = 0;
   private disposed = false;
 
-  constructor(private readonly playerId: string, transport?: OnlineTransport, private readonly baseUrl?: string) {
-    this.transport = transport ?? new SignalRTransport(playerId, baseUrl);
+  constructor(private readonly transport: OnlineTransport, private readonly baseUrl?: string) {
     this.unsubscribeTransport = [
       this.transport.onConnectionStateChange((state) => {
         for (const listener of this.stateListeners) listener(state);
@@ -35,10 +33,6 @@ export class OnlineSession {
         }
       }),
     ];
-  }
-
-  getPlayerId(): string {
-    return this.playerId;
   }
 
   getConnectionState(): ConnectionState {

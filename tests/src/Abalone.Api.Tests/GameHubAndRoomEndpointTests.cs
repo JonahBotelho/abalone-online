@@ -1,19 +1,25 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using Abalone.Api.Auth;
 using Abalone.Application.Contracts;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Abalone.Api.Tests;
 
 public sealed class GameHubAndRoomEndpointTests : IAsyncLifetime
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private const string SigningKey = "integration-testing-key-for-signed-abalone-identities";
     private readonly CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
     private readonly WebApplication app = Program.BuildApplication([
         "--urls=http://127.0.0.1:0",
+        "--environment=Testing",
+        $"--Auth:SigningKey={SigningKey}",
         "--Logging:LogLevel:Default=Warning",
         "--Logging:EventLog:LogLevel:Default=None",
         "--Cors:AllowedOrigins:0=https://frontend.example"
@@ -182,17 +188,12 @@ public sealed class GameHubAndRoomEndpointTests : IAsyncLifetime
         }
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("not-a-guid")]
-    [InlineData("00000000-0000-0000-0000-000000000000")]
-    public async Task ConnectionRejectsAnInvalidPlayerId(string? playerId)
+    [Fact]
+    public async Task NegotiationRejectsUnsignedPlayerIds()
     {
-        using var client = await SignalRSocket.ConnectAsync(http, playerId, TestToken);
-        var closed = await client.ReadAsync();
-        Assert.Equal(7, closed.GetProperty("type").GetInt32());
-        Assert.Contains("invalid_player_id:A valid playerId query parameter is required.",
-            closed.GetProperty("error").GetString());
+        using var response = await http.PostAsync($"/hubs/game/negotiate?negotiateVersion=1&playerId={Guid.NewGuid()}",
+            null, TestToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     private sealed class SignalRSocket(CancellationToken ct) : IDisposable
@@ -205,21 +206,22 @@ public sealed class GameHubAndRoomEndpointTests : IAsyncLifetime
         public Queue<OnlineRoomSnapshot> PendingUpdates { get; } = new();
 
         public static Task<SignalRSocket> ConnectAsync(HttpClient http, Guid playerId, CancellationToken ct) =>
-            ConnectAsync(http, playerId.ToString(), ct);
+            ConnectAsync(http, new PlayerTokens(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey)))
+                .Issue(playerId, registered: false), ct);
 
-        public static async Task<SignalRSocket> ConnectAsync(HttpClient http, string? playerId, CancellationToken ct)
+        public static async Task<SignalRSocket> ConnectAsync(HttpClient http, string accessToken, CancellationToken ct)
         {
             var hub = "/hubs/game";
-            var playerQuery = playerId is null ? "" : $"&playerId={Uri.EscapeDataString(playerId)}";
-            using var negotiation = await http.PostAsync(
-                $"{hub}/negotiate?negotiateVersion=1{playerQuery}", null, ct);
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{hub}/negotiate?negotiateVersion=1");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            using var negotiation = await http.SendAsync(request, ct);
             negotiation.EnsureSuccessStatusCode();
             var payload = await negotiation.Content.ReadFromJsonAsync<JsonElement>(ct);
             var token = Uri.EscapeDataString(payload.GetProperty("connectionToken").GetString()!);
             var url = new UriBuilder(new Uri(http.BaseAddress!, hub))
             {
                 Scheme = "ws",
-                Query = $"id={token}{playerQuery}"
+                Query = $"id={token}&access_token={Uri.EscapeDataString(accessToken)}"
             };
 
             var client = new SignalRSocket(ct);

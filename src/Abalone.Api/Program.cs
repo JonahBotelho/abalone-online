@@ -1,10 +1,14 @@
 using System.Text.Json;
+using Abalone.Api.Auth;
 using Abalone.Api.BackgroundServices;
 using Abalone.Api.DevPassAndPlay;
 using Abalone.Api.Endpoints;
 using Abalone.Api.Hubs;
 using Abalone.Application.Abstractions;
 using Abalone.Application.Games;
+using Abalone.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 Program.BuildApplication(args).Run();
 
@@ -18,6 +22,28 @@ public partial class Program
         builder.Services.AddSingleton<OnlineRoomOptions>();
         builder.Services.AddSingleton<IConnectionTracker, InMemoryConnectionTracker>();
         builder.Services.AddSingleton<IGameNotifier, SignalRGameNotifier>();
+        PlayerTokens.Configure(builder);
+        var connectionString = builder.Configuration.GetConnectionString("Abalone");
+        if (!string.IsNullOrWhiteSpace(connectionString))
+        {
+            builder.Services.AddDbContextFactory<AbaloneDbContext>(options => options.UseNpgsql(connectionString));
+            builder.Services.AddIdentityCore<PlayerEntity>(options =>
+            {
+                options.User.AllowedUserNameCharacters = string.Empty;
+                options.Password.RequiredLength = 10;
+                options.Password.RequireDigit = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireNonAlphanumeric = false;
+            }).AddEntityFrameworkStores<AbaloneDbContext>().AddSignInManager();
+            builder.Services.AddSingleton<IOnlineGameStore, PostgresGameStore>();
+            builder.Services.AddSingleton<MatchHistory>();
+            builder.Services.AddHostedService<DatabaseMigrationService>();
+        }
+        else if (!builder.Environment.IsEnvironment("Testing"))
+            throw new InvalidOperationException("Configure ConnectionStrings:Abalone to connect to PostgreSQL.");
+
+        builder.Services.AddAccountRateLimit();
         builder.Services.AddSingleton<OnlineRoomManager>();
         builder.Services.AddHostedService<TurnTimeoutWorker>();
 
@@ -40,9 +66,18 @@ public partial class Program
 
         var app = builder.Build();
         app.UseCors();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.UseRateLimiter();
         app.MapDevGameEndpoints();
         app.MapRoomEndpoints();
-        app.MapHub<GameHub>("/hubs/game");
+        if (!string.IsNullOrWhiteSpace(connectionString))
+        {
+            app.MapAuthEndpoints();
+            app.MapHistoryEndpoints();
+        }
+        app.MapHub<GameHub>("/hubs/game", options => options.CloseOnAuthenticationExpiration = true)
+            .RequireAuthorization();
         return app;
     }
 }
