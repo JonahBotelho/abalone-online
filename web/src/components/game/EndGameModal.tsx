@@ -1,4 +1,4 @@
-import { Trophy } from 'lucide-react';
+import { Trophy, X } from 'lucide-react';
 import type { BoardType, GameEndReason, GameSnapshotDto } from '../../types/game';
 
 interface EndGameModalProps {
@@ -70,6 +70,16 @@ export function EndGameModal({
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="endgame-title">
       <div className="victory-card">
+        <button
+          type="button"
+          className="modal-close-btn"
+          onClick={onExit}
+          aria-label="Close summary"
+          title="Close"
+        >
+          <X size={18} strokeWidth={2} />
+        </button>
+
         <div className="victory-emblem" aria-hidden="true">
           <Trophy size={26} strokeWidth={1.9} />
         </div>
@@ -160,9 +170,6 @@ export function EndGameModal({
           </button>
           <button type="button" className="btn-secondary" disabled={busy} onClick={onNewGame}>
             New Game
-          </button>
-          <button type="button" className="btn-secondary" onClick={onExit}>
-            Exit
           </button>
         </div>
       </div>

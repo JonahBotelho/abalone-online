@@ -1105,6 +1105,7 @@ button:disabled {
 }
 
 .victory-card {
+  position: relative;
   width: 100%;
   max-width: 460px;
   max-height: calc(100vh - 48px);
@@ -1119,6 +1120,24 @@ button:disabled {
   align-items: center;
   gap: 14px;
   overflow: hidden;
+}
+
+.modal-close-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.modal-close-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
 }
 
 .victory-emblem {
@@ -1264,8 +1283,8 @@ button:disabled {
 .victory-actions {
   width: 100%;
   display: grid;
-  grid-template-columns: 1.15fr 1fr 0.85fr;
-  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
   margin-top: 4px;
 }
 
@@ -1565,4 +1584,8 @@ button:disabled {
 
 :root[data-theme='light'] .modal-backdrop {
   background: rgba(15, 23, 42, 0.45);
+}
+
+:root[data-theme='light'] .modal-close-btn:hover {
+  background: rgba(15, 23, 42, 0.07);
 }
