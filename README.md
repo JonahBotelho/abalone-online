@@ -38,7 +38,7 @@ A browser-based implementation of the turn-based strategy board game **Abalone**
    npm.cmd --prefix web run dev
    ```
    - **vs Bot** mode runs 100% client-side in WebAssembly—no backend server is required.
-   - **Online Player** mode lets you create a 6-character private room, share the `/room/{code}` invite link with a second browser/incognito window (or another device), and play live over SignalR.
+   - **Online Player** mode lets you create a 6-character private room, share the `/room/{code}` invite link with a second browser/incognito window (or another device), and play live over SignalR. The cancellation notice clears after five seconds.
 
 ### Run Tests & Build
 

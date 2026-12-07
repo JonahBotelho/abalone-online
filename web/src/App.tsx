@@ -48,6 +48,8 @@ function formatError(err: unknown): string {
 }
 
 const LAST_ROOM_KEY = 'abalone-last-room';
+const ROOM_CANCELLED_NOTICE = 'The private room was cancelled.';
+const ROOM_CANCELLED_NOTICE_MS = 5_000;
 
 function getLastRoomCode(): string | null {
   try {
@@ -126,6 +128,7 @@ export default function App() {
     const session = new OnlineSession(playerId);
     onlineSessionRef.current = session;
     let cancelled = false;
+    let cancellationNoticeTimer: number | undefined;
 
     const unsubSnapshot = session.subscribe((room) => {
       if (cancelled) return;
@@ -137,7 +140,11 @@ export default function App() {
         prevOnlineMoveCountRef.current = 0;
         updateBrowserPath('/');
         setLastRoomCode(null);
-        setError('The private room was cancelled.');
+        setError(ROOM_CANCELLED_NOTICE);
+        window.clearTimeout(cancellationNoticeTimer);
+        cancellationNoticeTimer = window.setTimeout(() => {
+          setError((current) => (current === ROOM_CANCELLED_NOTICE ? null : current));
+        }, ROOM_CANCELLED_NOTICE_MS);
         return;
       }
 
@@ -207,6 +214,7 @@ export default function App() {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(cancellationNoticeTimer);
       if (syncTimer !== null) {
         window.clearTimeout(syncTimer);
       }
