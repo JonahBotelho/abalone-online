@@ -6,11 +6,12 @@ interface AccountDialogProps {
   account: AccountClient;
   profile: PlayerProfile | null;
   forHistory: boolean;
+  forRanked?: boolean;
   onClose: () => void;
   onSignedIn: () => void;
 }
 
-export function AccountDialog({ account, profile, forHistory, onClose, onSignedIn }: AccountDialogProps) {
+export function AccountDialog({ account, profile, forHistory, forRanked, onClose, onSignedIn }: AccountDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [busy, setBusy] = useState(false);
@@ -71,6 +72,7 @@ export function AccountDialog({ account, profile, forHistory, onClose, onSignedI
       ) : (
         <>
           {forHistory && <p>Sign in or create an account to view your saved matches and replays.</p>}
+          {forRanked && <p>Sign in or create an account to play ranked matches.</p>}
           {mode === 'register' && profile?.isGuest && <p>Your guest matches will appear in History.</p>}
           <form key={mode} className="account-form" onSubmit={(event) => void submit(event)}>
             <label>Email<input type="email" name="email" autoComplete="email" maxLength={254} required /></label>

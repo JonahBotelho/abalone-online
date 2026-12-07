@@ -465,6 +465,7 @@ export function PlayPage({
             whiteName={isOnline ? whiteOnlineName : undefined}
             rematchPending={rematchPending}
             opponentRematchReady={opponentRematchReady}
+            ranked={onlineRoom?.matchMode === 'ranked'}
             onRematch={onRematch}
             onNewGame={onNewGame}
             onExit={() => setModalDismissed(true)}

@@ -6,7 +6,7 @@ using Abalone.Engine.Moves;
 
 namespace Abalone.Application.Games;
 
-internal enum RoomPhase { Waiting, Playing, Finished, Cancelled }
+internal enum RoomPhase { Waiting, Matching, Playing, Finished, Cancelled }
 
 internal sealed class OnlineRoom(string code, Guid hostPlayerId, BoardType boardType, CreateRoomRequest request)
 {
@@ -33,10 +33,43 @@ internal sealed class OnlineRoom(string code, Guid hostPlayerId, BoardType board
     public StoredRoom? Committed { get; set; }
     public bool NeedsReload { get; set; }
     public volatile RoomSummaryDto? Summary;
+    public volatile QueueStatus? Assignment;
+    public MatchMode Mode { get; private set; }
+    public MatchReservation? Reservation { get; private set; }
+    public DateTimeOffset? ReadyExpiresAtUtc { get; private set; }
+    public bool ExpiryHandled { get; set; }
 
     public int IncrementSeconds => request.IncrementSeconds ?? 0;
     public int? MoveTimeSeconds => request.MoveTimeSeconds;
     public bool IsPlaying => Phase == RoomPhase.Playing && Game.Outcome.Status == GameStatus.InProgress;
+
+    public void Reserve(MatchReservation reservation, DateTimeOffset deadline, bool firstIsBlack)
+    {
+        GameId = reservation.GameId;
+        Mode = reservation.First.Mode;
+        Reservation = reservation;
+        ReadyExpiresAtUtc = deadline;
+        Phase = RoomPhase.Matching;
+        var black = firstIsBlack ? reservation.First : reservation.Second;
+        var white = firstIsBlack ? reservation.Second : reservation.First;
+        BlackSeat = new(black.PlayerId, black.Name, "black", false, null, null);
+        WhiteSeat = new(white.PlayerId, white.Name, "white", false, null, null);
+    }
+
+    public bool ConfirmReady(RoomSeatDto seat, DateTimeOffset now)
+    {
+        if (seat.IsConnected)
+            return false;
+        SetSeat(seat with { IsConnected = true, DisconnectedAtUtc = null, GraceExpiresAtUtc = null });
+        if (BlackSeat?.IsConnected == true && WhiteSeat?.IsConnected == true)
+        {
+            Phase = RoomPhase.Playing;
+            TurnStartedAtUtc = now;
+            ReadyExpiresAtUtc = null;
+            Reservation = null;
+        }
+        return true;
+    }
 
     public RoomSeatDto? FindSeat(Guid playerId)
     {
@@ -100,12 +133,15 @@ internal sealed class OnlineRoom(string code, Guid hostPlayerId, BoardType board
         Code, GameId, HostPlayerId, boardType, request, ToToken(Phase), BlackSeat, WhiteSeat,
         PendingDrawOffer, RematchReadyPlayerIds.ToArray(), events.ToArray(), moves.ToArray(), Game.Outcome,
         blackRemainingSeconds, whiteRemainingSeconds, TurnStartedAtUtc, LastUpdatedAtUtc,
-        IsPlaying ? ElapsedSeconds(now) : 0, RecoveryExpiresAtUtc);
+        IsPlaying ? ElapsedSeconds(now) : 0, RecoveryExpiresAtUtc, Mode, Reservation, ReadyExpiresAtUtc);
 
     public void Restore(StoredRoom state)
     {
         GameId = state.GameId;
         Phase = Enum.Parse<RoomPhase>(state.Phase, ignoreCase: true);
+        Mode = state.Mode;
+        Reservation = state.Reservation;
+        ReadyExpiresAtUtc = state.ReadyExpiresAtUtc;
         BlackSeat = state.BlackSeat;
         WhiteSeat = state.WhiteSeat;
         PendingDrawOffer = state.PendingDrawOffer;
@@ -185,10 +221,15 @@ internal sealed class OnlineRoom(string code, Guid hostPlayerId, BoardType board
             whiteRemainingSeconds = updated;
     }
 
-    public void RefreshSummary() =>
+    public void RefreshSummary()
+    {
         Summary = new RoomSummaryDto(Code, ToToken(Phase), ToToken(boardType),
-            Phase == RoomPhase.Waiting && (BlackSeat is null || WhiteSeat is null),
+            Phase == RoomPhase.Waiting && Mode == MatchMode.Private && (BlackSeat is null || WhiteSeat is null),
             FindSeat(HostPlayerId)?.DisplayName);
+        Assignment = Mode != MatchMode.Private && Phase is RoomPhase.Matching or RoomPhase.Playing
+            ? new QueueStatus("assigned", ToToken(Mode), RoomCode: Code, GameId: GameId)
+            : null;
+    }
 
     public OnlineRoomSnapshot ToSnapshot()
     {
@@ -206,7 +247,7 @@ internal sealed class OnlineRoom(string code, Guid hostPlayerId, BoardType board
             new ClockStateDto(request.TimePerPlayerSeconds, IncrementSeconds, blackRemainingSeconds,
                 whiteRemainingSeconds, activeTurnStartedAtUtc, MoveTimeSeconds, pausedTurnElapsedSeconds),
             new RulesDto(Game.Options.MoveLimit, Game.Options.EnableThreefoldRepetition), PendingDrawOffer,
-            RematchReadyPlayerIds.ToArray(), events.ToArray(), RecoveryExpiresAtUtc);
+            RematchReadyPlayerIds.ToArray(), events.ToArray(), RecoveryExpiresAtUtc, ToToken(Mode), ReadyExpiresAtUtc);
     }
 
     internal static BoardDto ToBoardDto(BoardState board) => new(

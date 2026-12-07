@@ -95,10 +95,22 @@ export class AccountClient {
   }
 
   async get<T>(path: string, signal: AbortSignal): Promise<T> {
+    return this.sendAuthenticated(path, { signal });
+  }
+
+  put<T>(path: string, value: unknown): Promise<T> {
+    return this.sendAuthenticated(path, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value),
+    });
+  }
+
+  private async sendAuthenticated<T>(path: string, request: RequestInit): Promise<T> {
     for (const refresh of [false, true]) {
       const { accessToken } = await this.openSession(refresh);
       try {
-        return await this.send<T>(path, { headers: { Authorization: `Bearer ${accessToken}` }, signal });
+        return await this.send<T>(path, {
+          ...request, headers: { ...request.headers, Authorization: `Bearer ${accessToken}` },
+        });
       } catch (error) {
         if (refresh || !(error instanceof RequestError) || error.status !== 401) throw error;
       }

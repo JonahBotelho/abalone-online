@@ -8,11 +8,12 @@ public sealed record StoredRoom(
     string Phase, RoomSeatDto? BlackSeat, RoomSeatDto? WhiteSeat, DrawOfferDto? PendingDrawOffer,
     Guid[] RematchReadyPlayerIds, RoomEventDto[] Events, MoveRecordDto[] Moves, GameOutcome Outcome,
     double? BlackRemainingSeconds, double? WhiteRemainingSeconds, DateTimeOffset TurnStartedAtUtc,
-    DateTimeOffset LastUpdatedAtUtc, double TurnElapsedSeconds, DateTimeOffset? RecoveryExpiresAtUtc);
+    DateTimeOffset LastUpdatedAtUtc, double TurnElapsedSeconds, DateTimeOffset? RecoveryExpiresAtUtc,
+    MatchMode Mode = MatchMode.Private, MatchReservation? Reservation = null, DateTimeOffset? ReadyExpiresAtUtc = null);
 
 public sealed record MatchHistoryItem(
     Guid GameId, string BoardType, string BlackName, string WhiteName, string PlayerColor,
-    GameStatusDto Status, DateTimeOffset FinishedAtUtc, int MoveCount);
+    GameStatusDto Status, DateTimeOffset FinishedAtUtc, int MoveCount, string MatchMode = "private");
 
 public sealed record MatchHistoryPage(IReadOnlyList<MatchHistoryItem> Matches, int? NextOffset);
 

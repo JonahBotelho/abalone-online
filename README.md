@@ -16,12 +16,13 @@ A browser-based implementation of the turn-based strategy board game **Abalone**
 - **Testing:** xUnit, Testcontainers, Vitest, Playwright
 - **Deployment:** Render Blueprint (`render.yaml`) — Static Site for `web/` and Docker Web Service for `src/`
 
-## Local Development (Stages 1–4)
+## Local Development (Stages 1–5)
 
 - **Stage 1:** Pure C# rules engine (`src/Abalone.Engine`), canonical conformance fixtures (`shared/conformance/`), in-memory pass-and-play dev API (`src/Abalone.Api`), and the interactive React + SVG board UI (`web/`).
 - **Stage 2:** Pinned Sumito-Q `v1.1.0` MT/ST WASM artifacts (`web/sumito-q.lock.json` + `web/scripts/fetch-sumito-q.mjs`), dedicated Web Worker with runtime `SharedArrayBuffer` MT/ST selection and thread capping (`web/src/ai/`), offline `LocalAiSession`, and WASM conformance tests (`tests/web/conformance.test.ts`).
 - **Stage 3:** Real-time private-room multiplayer (`src/Abalone.Application` + SignalR `GameHub` at `/hubs/game`, per-room `SemaphoreSlim(1, 1)` concurrency locks, `TimeProvider`-backed total/per-move clocks, 60-second disconnect reconnect grace window, mutual draw offers, and automatic color-swap rematches) wired to `OnlineSession` and the Online Setup / Private Room Lobby / Live Match UI in `web/`.
 - **Stage 4:** PostgreSQL stores online rooms, completed matches, and an append-only move log. Guests can join and play immediately. Register with email and password to keep the current guest's matches in History and open a replay. Each rematch has its own history entry. Replay access is limited to the accounts that played the match.
+- **Stage 5:** Ranked and unranked matchmaking, persistent Elo, player profiles, and public Rankings use the same ASP.NET Core service and PostgreSQL database. Ranked players choose a public username before joining the queue.
 
 ### Run Locally
 
@@ -44,7 +45,14 @@ A browser-based implementation of the turn-based strategy board game **Abalone**
    ```
    - **vs Bot** mode runs 100% client-side in WebAssembly—no backend server is required.
    - **Online Player** mode lets you create a 6-character private room, share the `/room/{code}` invite link with a second browser/incognito window (or another device), and play live over SignalR. The cancellation notice clears after five seconds.
-   - **History** lists your finished private matches when signed in. Register in the same browser session to carry over your guest matches. Two tabs in the same browser profile share one player identity.
+   - **History** lists your finished online matches when signed in. Register in the same browser session to carry over your guest matches. Two tabs in the same browser profile share one player identity.
+
+### Matchmaking and Rankings
+
+- From **Online Player**, choose **Find unranked match** as a guest or account, or **Find ranked match** while signed in. Both queues use the Standard opening with five minutes per player and three seconds added per move. Private rooms keep their own settings.
+- Ranked starts within 100 Elo and adds 100 points to the allowed gap every 15 seconds, with no maximum. The older ticket's wait sets the window. Players keep one queue entry across browser tabs.
+- Clocks start when both clients enter the assigned room. If one fails to enter within 30 seconds, the ready player keeps their queue position. Waiting tickets reset when the API restarts. Committed assignments can be recovered until they expire, and started games use the normal reconnect rules.
+- Players start at 1,200 Elo with K=32. Completed ranked wins, draws, timeouts, and individual forfeits update ratings once. Private and unranked games, ready-check cancellations, and abandonment without a winner leave ratings unchanged. **Rankings** lists players after their first rated match and uses public usernames and ranked stats.
 
 ### Persistence and accounts
 
@@ -63,7 +71,7 @@ npm.cmd --prefix web run build
 
 *(On Windows PowerShell with restricted script execution policies, invoke `npm.cmd` rather than `npm`. `npm.cmd --prefix web run build` automatically fetches missing WASM artifacts via `prebuild`.)*
 
-The Stage 4 integration test uses Testcontainers and starts its own PostgreSQL instance. It needs Docker Desktop running and applies the migrations to that disposable database.
+The PostgreSQL integration tests use Testcontainers and apply the migrations to disposable databases. Docker Desktop must be running.
 
 To add a migration, use `dotnet-ef` 10 with the Infrastructure project and API startup project:
 

@@ -34,6 +34,13 @@ namespace Abalone.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("FinishedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("MatchMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasDefaultValue("private");
+
                     b.Property<int>("MoveCount")
                         .HasColumnType("integer");
 
@@ -79,6 +86,30 @@ namespace Abalone.Infrastructure.Persistence.Migrations
                     b.HasKey("GameId", "Ply");
 
                     b.ToTable("GameMoves", (string)null);
+                });
+
+            modelBuilder.Entity("Abalone.Infrastructure.Persistence.GameRatingEntity", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("After")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Before")
+                        .HasColumnType("integer");
+
+                    b.HasKey("GameId", "PlayerId");
+
+                    b.HasIndex("PlayerId", "AtUtc");
+
+                    b.ToTable("GameRatingHistory", (string)null);
                 });
 
             modelBuilder.Entity("Abalone.Infrastructure.Persistence.OnlineRoomEntity", b =>
@@ -127,6 +158,10 @@ namespace Abalone.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<string>("NormalizedPublicUsername")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<string>("NormalizedUserName")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
@@ -139,6 +174,24 @@ namespace Abalone.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("PublicUsername")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<int>("RankedDraws")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RankedLosses")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RankedWins")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Rating")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1200);
 
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
@@ -154,6 +207,9 @@ namespace Abalone.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");
+
+                    b.HasIndex("NormalizedPublicUsername")
+                        .IsUnique();
 
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
@@ -245,6 +301,21 @@ namespace Abalone.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("GameId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Abalone.Infrastructure.Persistence.GameRatingEntity", b =>
+                {
+                    b.HasOne("Abalone.Infrastructure.Persistence.GameEntity", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Abalone.Infrastructure.Persistence.PlayerEntity", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

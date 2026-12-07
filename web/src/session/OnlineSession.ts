@@ -8,6 +8,7 @@ import type {
   PlayerColor,
   RoomSummaryDto,
 } from '../types/game';
+import type { QueueMode, QueueStatus } from '../types/matchmaking';
 
 export class OnlineSession {
   private readonly unsubscribeTransport: readonly (() => void)[];
@@ -48,6 +49,28 @@ export class OnlineSession {
   onConnectionStateChange(listener: (state: ConnectionState) => void): () => void {
     this.stateListeners.add(listener);
     return () => this.stateListeners.delete(listener);
+  }
+
+  onQueueChanged(listener: () => void): () => void {
+    return this.transport.onQueueChanged?.(listener) ?? (() => {});
+  }
+
+  joinQueue(mode: QueueMode, displayName: string): Promise<QueueStatus> {
+    return this.invokeQueue('JoinQueue', mode, displayName);
+  }
+
+  getQueueStatus(): Promise<QueueStatus> {
+    return this.invokeQueue('QueueStatus');
+  }
+
+  cancelQueue(): Promise<QueueStatus> {
+    return this.invokeQueue('CancelQueue');
+  }
+
+  private async invokeQueue(method: string, ...args: unknown[]): Promise<QueueStatus> {
+    if (this.disposed) throw new Error('The online session has been disposed.');
+    await this.transport.connect();
+    return this.transport.invoke<QueueStatus>(method, ...args);
   }
 
   async getRoomSummary(roomCode: string): Promise<RoomSummaryDto | null> {

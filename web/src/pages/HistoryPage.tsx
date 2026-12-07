@@ -12,6 +12,7 @@ interface MatchHistoryItem {
   status: GameStatusDto;
   finishedAtUtc: string;
   moveCount: number;
+  matchMode?: 'ranked' | 'unranked' | 'private';
 }
 
 interface MatchPage {
@@ -65,7 +66,7 @@ export function HistoryPage({ account }: { account: AccountClient }) {
             <li key={match.gameId}>
               <button type="button" className="history-match" onClick={() => setSelected(match)}>
                 <span><strong>{matchResult(match)}</strong> against {match.playerColor === 'black' ? match.whiteName : match.blackName}</span>
-                <span className="history-match-detail">{new Date(match.finishedAtUtc).toLocaleString()} · {match.moveCount} turns · View replay</span>
+                <span className="history-match-detail">{new Date(match.finishedAtUtc).toLocaleString()} · {match.moveCount} turns · {match.matchMode === 'ranked' ? 'Ranked · ' : match.matchMode === 'unranked' ? 'Unranked · ' : ''}View replay</span>
               </button>
             </li>
           ))}

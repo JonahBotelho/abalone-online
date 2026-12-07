@@ -6,14 +6,17 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace Abalone.Api.Hubs;
 
-public sealed class GameHub(OnlineRoomManager manager, IConnectionTracker tracker) : Hub
+public sealed class GameHub(OnlineRoomManager manager, IConnectionTracker tracker, MatchmakingQueue? queue = null) : Hub
 {
     public static string RoomGroup(string roomCode) => $"room:{roomCode.Trim().ToUpperInvariant()}";
+    public static string PlayerGroup(Guid playerId) => $"player:{playerId:N}";
 
-    public override Task OnConnectedAsync()
+    public override async Task OnConnectedAsync()
     {
-        tracker.AddConnection(GetPlayerId(), Context.ConnectionId);
-        return base.OnConnectedAsync();
+        var playerId = GetPlayerId();
+        tracker.AddConnection(playerId, Context.ConnectionId);
+        await Groups.AddToGroupAsync(Context.ConnectionId, PlayerGroup(playerId));
+        await base.OnConnectedAsync();
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
@@ -66,6 +69,17 @@ public sealed class GameHub(OnlineRoomManager manager, IConnectionTracker tracke
     public Task<OnlineRoomSnapshot> RequestRematch(string roomCode) =>
         InvokeRoomAsync((playerId, ct) => manager.RequestRematchAsync(roomCode, playerId, ct));
 
+    public Task<QueueStatus> JoinQueue(string mode, string? displayName) => InvokeRoomAsync((playerId, ct) =>
+        GetQueue().JoinAsync(playerId, Context.User!.HasClaim("account", "true"), mode, displayName, ct));
+
+    public Task<QueueStatus> QueueStatus() => InvokeRoomAsync((playerId, ct) =>
+        GetQueue().GetStatusAsync(playerId, cancel: false, ct));
+
+    public Task<QueueStatus> CancelQueue() => InvokeRoomAsync((playerId, ct) =>
+        GetQueue().GetStatusAsync(playerId, cancel: true, ct));
+
+    private MatchmakingQueue GetQueue() => queue ?? throw new HubException("queue_unavailable:Matchmaking is unavailable.");
+
     public async Task LeaveRoom(string roomCode)
     {
         GetPlayerId();
@@ -81,8 +95,7 @@ public sealed class GameHub(OnlineRoomManager manager, IConnectionTracker tracke
         tracker.JoinRoom(Context.ConnectionId, roomCode);
     }
 
-    private async Task<OnlineRoomSnapshot> InvokeRoomAsync(
-        Func<Guid, CancellationToken, Task<OnlineRoomSnapshot>> operation)
+    private async Task<TResult> InvokeRoomAsync<TResult>(Func<Guid, CancellationToken, Task<TResult>> operation)
     {
         try
         {

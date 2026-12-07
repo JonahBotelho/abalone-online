@@ -16,7 +16,7 @@ export type GameEndReason =
   | 'timeout'
   | 'abandoned';
 
-export type RoomPhase = 'waiting' | 'playing' | 'finished' | 'cancelled';
+export type RoomPhase = 'waiting' | 'matching' | 'playing' | 'finished' | 'cancelled';
 export type HostColorPreference = 'black' | 'white' | 'random';
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 
@@ -118,6 +118,8 @@ export interface OnlineRoomSnapshot extends GameSnapshotDto {
   rematchReadyPlayerIds: readonly string[];
   events: readonly RoomEventDto[];
   recoveryExpiresAtUtc?: string | null;
+  matchMode?: 'private' | 'unranked' | 'ranked';
+  readyExpiresAtUtc?: string | null;
 }
 
 export interface RoomSummaryDto {

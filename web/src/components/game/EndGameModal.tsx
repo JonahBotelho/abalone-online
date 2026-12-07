@@ -16,6 +16,7 @@ interface EndGameModalProps {
   whiteName?: string;
   rematchPending?: boolean;
   opponentRematchReady?: boolean;
+  ranked?: boolean;
   onRematch: () => void;
   onNewGame: () => void;
   onExit: () => void;
@@ -92,6 +93,7 @@ export function EndGameModal({
   whiteName,
   rematchPending = false,
   opponentRematchReady = false,
+  ranked = false,
   onRematch,
   onNewGame,
   onExit,
@@ -118,7 +120,7 @@ export function EndGameModal({
   const avgMoveTime = moves.length > 0 ? totalDuration / moves.length : 0;
 
   const rematchLabel =
-    mode === 'online'
+    ranked ? 'Find ranked match' : mode === 'online'
       ? rematchPending
         ? 'Waiting for Opponent...'
         : opponentRematchReady

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Abalone.Application.Abstractions;
 using Abalone.Application.Contracts;
+using Abalone.Application.Games;
 using Abalone.Engine;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,9 +30,19 @@ public sealed class PostgresGameStore(IDbContextFactory<AbaloneDbContext> databa
         return game is null ? null : await ReadWithMovesAsync(db, game, ct);
     }
 
+    public async Task<StoredRoom?> LoadAssignedRoomAsync(Guid gameId, CancellationToken ct)
+    {
+        await using var db = await database.CreateDbContextAsync(ct);
+        var game = await db.Games.AsNoTracking().SingleOrDefaultAsync(g => g.Id == gameId, ct);
+        return game is null ? null : await ReadWithMovesAsync(db, game, ct);
+    }
+
     public async Task SaveAsync(StoredRoom state, bool removeRoom, CancellationToken ct)
     {
         await using var db = await database.CreateDbContextAsync(ct);
+        var rated = state.Mode == MatchMode.Ranked && state.Phase == "finished" &&
+            (state.Outcome.Status is GameStatus.BlackWon or GameStatus.WhiteWon ||
+             state.Outcome.Status == GameStatus.Draw && state.Outcome.Reason != GameEndReason.Abandoned);
         var room = await db.Rooms.FindAsync([state.Code], ct);
         var game = await db.Games.FindAsync([state.GameId], ct);
         var stateJson = JsonSerializer.Serialize(state with { Moves = [] }, Json);
@@ -57,6 +68,7 @@ public sealed class PostgresGameStore(IDbContextFactory<AbaloneDbContext> databa
         }
         game.MoveCount = state.Moves.Length;
         game.State = stateJson;
+        game.MatchMode = Token(state.Mode);
         game.BlackPlayerId = state.BlackSeat?.PlayerId;
         game.WhitePlayerId = state.WhiteSeat?.PlayerId;
         if (state.Phase == "finished")
@@ -72,7 +84,15 @@ public sealed class PostgresGameStore(IDbContextFactory<AbaloneDbContext> databa
         else
             room.GameId = game.Id;
 
-        await db.SaveChangesAsync(ct);
+        if (rated)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await SettleRatingAsync(db, state, game.FinishedAtUtc!.Value, ct);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        else
+            await db.SaveChangesAsync(ct);
     }
 
     public async Task RemoveRoomAsync(string code, Guid gameId, CancellationToken ct)
@@ -93,7 +113,7 @@ public sealed class PostgresGameStore(IDbContextFactory<AbaloneDbContext> databa
             var room = Deserialize(game);
             return new MatchHistoryItem(game.Id, Token(room.BoardType), room.BlackSeat!.DisplayName,
                 room.WhiteSeat!.DisplayName, game.BlackPlayerId == playerId ? "black" : "white",
-                Status(room.Outcome), game.FinishedAtUtc!.Value, game.MoveCount);
+                Status(room.Outcome), game.FinishedAtUtc!.Value, game.MoveCount, game.MatchMode);
         }).ToArray();
     }
 
@@ -125,4 +145,35 @@ public sealed class PostgresGameStore(IDbContextFactory<AbaloneDbContext> databa
 
     private static GameStatusDto Status(GameOutcome outcome) => new(Token(outcome.Status), Token(outcome.Reason),
         outcome.Status == GameStatus.BlackWon ? "black" : outcome.Status == GameStatus.WhiteWon ? "white" : null);
+
+    private static async Task SettleRatingAsync(AbaloneDbContext db, StoredRoom state, DateTimeOffset finishedAt,
+        CancellationToken ct)
+    {
+        var blackId = state.BlackSeat!.PlayerId;
+        var whiteId = state.WhiteSeat!.PlayerId;
+        foreach (var id in new[] { blackId, whiteId }.Order())
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Players\" WHERE \"Id\" = {id} FOR UPDATE", ct);
+        if (await db.GameRatings.AnyAsync(r => r.GameId == state.GameId, ct))
+            return;
+
+        var black = (await db.Users.FindAsync([blackId], ct))!;
+        var white = (await db.Users.FindAsync([whiteId], ct))!;
+        var score = state.Outcome.Status switch { GameStatus.BlackWon => 1, GameStatus.WhiteWon => 0, _ => 0.5 };
+        var change = EloRating.Change(black.Rating, white.Rating, score);
+        ApplyResult(black, change, score);
+        ApplyResult(white, -change, 1 - score);
+
+        void ApplyResult(PlayerEntity player, int delta, double playerScore)
+        {
+            db.GameRatings.Add(new GameRatingEntity { GameId = state.GameId, PlayerId = player.Id,
+                Before = player.Rating, After = player.Rating + delta, AtUtc = finishedAt });
+            player.Rating += delta;
+            if (playerScore == 1)
+                player.RankedWins++;
+            else if (playerScore == 0)
+                player.RankedLosses++;
+            else
+                player.RankedDraws++;
+        }
+    }
 }

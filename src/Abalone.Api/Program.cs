@@ -21,7 +21,8 @@ public partial class Program
         builder.Services.AddSingleton<DevGameStore>();
         builder.Services.AddSingleton<OnlineRoomOptions>();
         builder.Services.AddSingleton<IConnectionTracker, InMemoryConnectionTracker>();
-        builder.Services.AddSingleton<IGameNotifier, SignalRGameNotifier>();
+        builder.Services.AddSingleton<SignalRGameNotifier>();
+        builder.Services.AddSingleton<IGameNotifier>(services => services.GetRequiredService<SignalRGameNotifier>());
         PlayerTokens.Configure(builder);
         var connectionString = builder.Configuration.GetConnectionString("Abalone");
         if (!string.IsNullOrWhiteSpace(connectionString))
@@ -37,6 +38,9 @@ public partial class Program
                 options.Password.RequireNonAlphanumeric = false;
             }).AddEntityFrameworkStores<AbaloneDbContext>().AddSignInManager();
             builder.Services.AddSingleton<IOnlineGameStore, PostgresGameStore>();
+            builder.Services.AddSingleton<IRankedPlayerStore, RankedPlayerStore>();
+            builder.Services.AddSingleton<IMatchmakingNotifier>(services => services.GetRequiredService<SignalRGameNotifier>());
+            builder.Services.AddSingleton<MatchmakingQueue>();
             builder.Services.AddSingleton<MatchHistory>();
             builder.Services.AddHostedService<DatabaseMigrationService>();
         }
@@ -46,6 +50,8 @@ public partial class Program
         builder.Services.AddAccountRateLimit();
         builder.Services.AddSingleton<OnlineRoomManager>();
         builder.Services.AddHostedService<TurnTimeoutWorker>();
+        if (!string.IsNullOrWhiteSpace(connectionString))
+            builder.Services.AddHostedService<MatchmakingWorker>();
 
         string[] allowedOrigins =
         [
@@ -75,6 +81,7 @@ public partial class Program
         {
             app.MapAuthEndpoints();
             app.MapHistoryEndpoints();
+            app.MapRankingEndpoints();
         }
         app.MapHub<GameHub>("/hubs/game", options => options.CloseOnAuthenticationExpiration = true)
             .RequireAuthorization();

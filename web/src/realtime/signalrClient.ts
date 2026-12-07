@@ -28,6 +28,7 @@ export interface OnlineTransport {
   onConnectionStateChange(listener: (state: ConnectionState) => void): () => void;
   onRoomUpdated(listener: (snapshot: OnlineRoomSnapshot) => void): () => void;
   onReconnected(listener: () => void): () => void;
+  onQueueChanged?(listener: () => void): () => void;
   invoke<T>(method: string, ...args: unknown[]): Promise<T>;
 }
 
@@ -42,6 +43,7 @@ export class SignalRTransport implements OnlineTransport {
   private readonly stateListeners = new Set<(state: ConnectionState) => void>();
   private readonly roomListeners = new Set<(snapshot: OnlineRoomSnapshot) => void>();
   private readonly reconnectListeners = new Set<() => void>();
+  private readonly queueListeners = new Set<() => void>();
 
   constructor(accessTokenFactory: () => Promise<string>, baseUrl?: string) {
     this.connection = new HubConnectionBuilder()
@@ -59,6 +61,9 @@ export class SignalRTransport implements OnlineTransport {
     this.connection.onclose(() => this.setConnectionState('disconnected'));
     this.connection.on('RoomUpdated', (snapshot: OnlineRoomSnapshot) => {
       for (const listener of this.roomListeners) listener(snapshot);
+    });
+    this.connection.on('QueueChanged', () => {
+      for (const listener of this.queueListeners) listener();
     });
   }
 
@@ -110,6 +115,11 @@ export class SignalRTransport implements OnlineTransport {
   onReconnected(listener: () => void): () => void {
     this.reconnectListeners.add(listener);
     return () => this.reconnectListeners.delete(listener);
+  }
+
+  onQueueChanged(listener: () => void): () => void {
+    this.queueListeners.add(listener);
+    return () => this.queueListeners.delete(listener);
   }
 
   async invoke<T>(method: string, ...args: unknown[]): Promise<T> {

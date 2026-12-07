@@ -16,7 +16,7 @@ using Testcontainers.PostgreSql;
 
 namespace Abalone.Api.Tests;
 
-public sealed class StageFourIntegrationTests : IAsyncLifetime
+public sealed partial class PostgresIntegrationTests : IAsyncLifetime
 {
     private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
     private readonly TestClock clock = new(DateTimeOffset.UtcNow);

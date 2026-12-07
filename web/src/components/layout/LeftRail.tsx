@@ -16,6 +16,7 @@ interface LeftRailProps {
   activeSection: NavSection;
   onNavigateHome: () => void;
   onNavigateHistory: () => void;
+  onNavigateRankings: () => void;
   accountSignedIn: boolean;
   onAccount: () => void;
   theme: 'dark' | 'light';
@@ -28,6 +29,7 @@ export function LeftRail({
   activeSection,
   onNavigateHome,
   onNavigateHistory,
+  onNavigateRankings,
   accountSignedIn,
   onAccount,
   theme,
@@ -83,16 +85,12 @@ export function LeftRail({
         <button
           type="button"
           className={`rail-item${activeSection === 'leaderboard' ? ' active' : ''}`}
-          disabled
-          title="Rankings (Stage 5)"
+          onClick={onNavigateRankings}
+          aria-label="Rankings"
+          title="Rankings"
         >
           <Trophy size={20} strokeWidth={1.8} />
-          {expanded && (
-            <>
-              <span className="rail-item-label">Rankings</span>
-              <span className="rail-stage-tag">S5</span>
-            </>
-          )}
+          {expanded && <span className="rail-item-label">Rankings</span>}
         </button>
 
         <button

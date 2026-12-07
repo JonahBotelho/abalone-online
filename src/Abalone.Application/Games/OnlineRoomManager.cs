@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Abalone.Application.Abstractions;
 using Abalone.Application.Contracts;
@@ -98,12 +99,100 @@ public sealed class OnlineRoomManager(
     }
 
     public RoomSummaryDto? GetRoomSummary(string roomCode) =>
-        rooms.TryGetValue(NormalizeCode(roomCode), out var room) ? room.Summary : null;
+        rooms.TryGetValue(NormalizeCode(roomCode), out var room) && room.Mode == MatchMode.Private ? room.Summary : null;
+
+    public QueueStatus? FindAssignment(Guid playerId)
+    {
+        foreach (var room in rooms.Values)
+        {
+            if (room.Assignment is { } assignment && room.FindSeat(playerId) is not null)
+                return assignment;
+        }
+        return null;
+    }
+
+    public async Task<QueueStatus> AssignMatchAsync(MatchReservation reservation, CancellationToken ct)
+    {
+        // A retry after an uncertain commit must recover the original assignment.
+        if (store is not null && await store.LoadAssignedRoomAsync(reservation.GameId, ct) is { } saved)
+        {
+            var recovered = new OnlineRoom(saved.Code, saved.HostPlayerId, saved.BoardType, saved.Settings);
+            recovered.Restore(saved);
+            recovered.Committed = saved;
+            recovered.LastCheckpointAtUtc = saved.LastUpdatedAtUtc;
+            return rooms.GetOrAdd(recovered.Code, recovered).Assignment
+                ?? new QueueStatus("idle");
+        }
+
+        var settings = new CreateRoomRequest(reservation.First.Name, BoardType: "standard", TimePerPlayerSeconds: 300,
+            IncrementSeconds: 3, MoveTimeSeconds: null, MoveLimit: null);
+        for (var attempt = 0; attempt < 32; attempt++)
+        {
+            var now = timeProvider.GetUtcNow();
+            var room = new OnlineRoom(NormalizeCode(generateRoomCode()), reservation.First.PlayerId,
+                BoardType.Standard, settings);
+            room.Reserve(reservation, now.AddSeconds(30), RandomNumberGenerator.GetInt32(2) == 0);
+            await room.Gate.WaitAsync(ct);
+            try
+            {
+                if (!rooms.TryAdd(room.Code, room))
+                    continue;
+                room.LastUpdatedAtUtc = now;
+                AddEvent(room, "Match found · Waiting for both players", now);
+                await PersistAsync(room, now);
+                room.RefreshSummary();
+                return room.Assignment!;
+            }
+            finally
+            {
+                room.Gate.Release();
+            }
+        }
+
+        throw new OnlineRoomException(503, "room_code_unavailable", "A room code could not be allocated.");
+    }
+
+    public async IAsyncEnumerable<QueueTicket> ExpireMatchAssignmentsAsync([EnumeratorCancellation] CancellationToken ct)
+    {
+        foreach (var room in rooms.Values)
+        {
+            if (room.Reservation is null || room.ExpiryHandled || room.ReadyExpiresAtUtc > timeProvider.GetUtcNow())
+                continue;
+            QueueTicket[] ready;
+            await room.Gate.WaitAsync(ct);
+            try
+            {
+                var now = timeProvider.GetUtcNow();
+                if (!await ReloadIfNeededAsync(room, ct) || room.Reservation is not { } reservation ||
+                    room.ExpiryHandled || room.ReadyExpiresAtUtc > now)
+                    continue;
+                if (room.Phase == RoomPhase.Matching)
+                {
+                    room.Phase = RoomPhase.Cancelled;
+                    room.LastUpdatedAtUtc = now;
+                    AddEvent(room, "Match cancelled before both players were ready", now);
+                    await PersistAsync(room, now);
+                    room.RefreshSummary();
+                }
+                ready = new[] { reservation.First, reservation.Second }
+                    .Where(ticket => room.FindSeat(ticket.PlayerId)?.IsConnected == true).ToArray();
+                room.ExpiryHandled = true;
+            }
+            finally
+            {
+                room.Gate.Release();
+            }
+            foreach (var ticket in ready)
+                yield return ticket;
+        }
+    }
 
     public Task<OnlineRoomSnapshot> JoinRoomAsync(string roomCode, Guid playerId, string displayName,
         CancellationToken ct = default) =>
         WithRoomAsync(roomCode, ct, async (room, now) =>
         {
+            if (room.Mode != MatchMode.Private)
+                throw RoomClosed();
             var seat = room.FindSeat(playerId);
             if (seat is not null)
             {
@@ -140,6 +229,16 @@ public sealed class OnlineRoomManager(
         WithRoomAsync(roomCode, ct, async (room, now) =>
         {
             var seat = RequireSeat(room, playerId);
+            if (room.Phase == RoomPhase.Matching)
+            {
+                if (room.ReadyExpiresAtUtc <= now)
+                    throw new OnlineRoomException(409, "assignment_expired", "The match assignment expired.");
+                if (!room.ConfirmReady(seat, now))
+                    return room.ToSnapshot();
+                if (room.IsPlaying)
+                    AddEvent(room, "Both players joined · Match started", now);
+                return await PublishAsync(room, now);
+            }
             var changed = SettleExpired(room, now);
             if (changed && room.Phase == RoomPhase.Cancelled)
                 return await PublishAsync(room, now);
@@ -268,6 +367,8 @@ public sealed class OnlineRoomManager(
             RequireSeat(room, playerId);
             if (room.Phase != RoomPhase.Finished)
                 throw new OnlineRoomException(409, "game_not_finished", "The game must finish before a rematch.");
+            if (room.Mode == MatchMode.Ranked)
+                throw new OnlineRoomException(409, "ranked_requeue", "Join the ranked queue to play again.");
             if (!room.RematchReadyPlayerIds.Add(playerId))
                 return room.ToSnapshot();
 

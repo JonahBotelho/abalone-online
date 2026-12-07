@@ -62,6 +62,9 @@ export function MoveSidebar({
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const isOver = snapshot.status.state !== 'in_progress';
   const isOnline = mode === 'online';
+  const isPrivateRoom = !onlineRoom?.matchMode || onlineRoom.matchMode === 'private';
+  const onlineModeLabel = onlineRoom?.matchMode === 'ranked' ? 'Online Ranked'
+    : onlineRoom?.matchMode === 'unranked' ? 'Online Unranked' : 'Online Private';
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -144,7 +147,7 @@ export function MoveSidebar({
         >
           Match Info
         </button>
-        {isOnline && onlineRoom && (
+        {isOnline && onlineRoom && isPrivateRoom && (
           <button
             type="button"
             className="room-code-chip"
@@ -230,7 +233,7 @@ export function MoveSidebar({
                 {mode === 'local_ai'
                   ? `vs Bot (${aiDifficulty.charAt(0).toUpperCase() + aiDifficulty.slice(1)})`
                   : mode === 'online'
-                    ? 'Online Private'
+                    ? onlineModeLabel
                     : 'Pass & Play'}
               </div>
             </div>
@@ -244,10 +247,10 @@ export function MoveSidebar({
             )}
             {isOnline && onlineRoom && (
               <>
-                <div className="info-tile">
+                {isPrivateRoom && <div className="info-tile">
                   <div className="info-k">Room Code</div>
                   <div className="info-v">{onlineRoom.roomCode}</div>
-                </div>
+                </div>}
                 <div className="info-tile">
                   <div className="info-k">Connection</div>
                   <div className="info-v">

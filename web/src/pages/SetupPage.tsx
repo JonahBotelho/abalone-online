@@ -17,6 +17,7 @@ import type {
   HumanSidePreference,
   WasmEngineInfo,
 } from '../types/game';
+import type { QueueMode } from '../types/matchmaking';
 
 interface SetupPageProps {
   initialMode: GameMode;
@@ -28,6 +29,7 @@ interface SetupPageProps {
   onStartGame: (mode: GameMode, config: CreateDevGameRequest) => void;
   onCreateOnlineRoom: (request: CreateRoomRequest) => void;
   onJoinOnlineRoom: (roomCode: string, displayName: string) => void;
+  onJoinQueue: (mode: QueueMode, displayName: string) => void;
 }
 
 const BOARD_OPTIONS: { id: BoardType; label: string; description: string }[] = [
@@ -82,6 +84,7 @@ export function SetupPage({
   onStartGame,
   onCreateOnlineRoom,
   onJoinOnlineRoom,
+  onJoinQueue,
 }: SetupPageProps) {
   const [mode, setMode] = useState<GameMode>(initialRoomCode ? 'online' : initialMode);
   const [boardType, setBoardType] = useState<BoardType>(initialConfig.boardType ?? 'standard');
@@ -220,7 +223,7 @@ export function SetupPage({
               </span>
               <div>
                 <div className="mode-title">Online Player</div>
-                <div className="mode-sub">Create or join a live private invite room</div>
+                <div className="mode-sub">Find an opponent or play in a private room</div>
               </div>
             </button>
 
@@ -291,6 +294,14 @@ export function SetupPage({
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                 />
+              </div>
+
+              <div className="queue-options">
+                <div className="field-label"><span>Matchmaking</span><span className="field-hint">Standard · 5+3</span></div>
+                <button type="button" className="btn-secondary" disabled={busy}
+                  onClick={() => onJoinQueue('ranked', saveDisplayName(displayName))}>Find ranked match</button>
+                <button type="button" className="btn-secondary" disabled={busy}
+                  onClick={() => onJoinQueue('unranked', saveDisplayName(displayName))}>Find unranked match</button>
               </div>
 
               <div className="join-room-card">

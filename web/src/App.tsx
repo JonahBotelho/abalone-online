@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchCancelledError } from './ai/aiClient';
 import { AccountDialog } from './components/account/AccountDialog';
+import { UsernameDialog } from './components/account/UsernameDialog';
 import { LeftRail } from './components/layout/LeftRail';
 import { HistoryPage } from './pages/HistoryPage';
 import { PlayPage } from './pages/PlayPage';
+import { RankingsPage } from './pages/RankingsPage';
 import { RoomLobbyPage } from './pages/RoomLobbyPage';
 import { SetupPage } from './pages/SetupPage';
 import { AccountClient, type PlayerProfile } from './realtime/accountClient';
 import { extractRoomCodeFromPath } from './realtime/playerIdentity';
-import { SignalRTransport } from './realtime/signalrClient';
+import { HubCallError, SignalRTransport } from './realtime/signalrClient';
 import { LocalAiSession } from './session/LocalAiSession';
 import { ApiError, LocalPassAndPlaySession } from './session/LocalPassAndPlaySession';
 import { getPlayerColorInRoom, OnlineSession, toGameSnapshot } from './session/OnlineSession';
@@ -24,6 +26,7 @@ import type {
   PlayerColor,
   WasmEngineInfo,
 } from './types/game';
+import type { QueueMode, QueueStatus } from './types/matchmaking';
 
 const DEFAULT_CONFIG: CreateDevGameRequest = {
   boardType: 'standard',
@@ -52,6 +55,7 @@ function formatError(err: unknown): string {
 }
 
 const LAST_ROOM_KEY = 'abalone-last-room';
+const LAST_QUEUE_KEY = 'abalone-last-queue';
 const ROOM_CANCELLED_NOTICE = 'The private room was cancelled.';
 const ROOM_CANCELLED_NOTICE_MS = 5_000;
 
@@ -81,16 +85,34 @@ function updateBrowserPath(path: string) {
   }
 }
 
+function readQueue(): QueueMode | null {
+  try {
+    const value = window.localStorage.getItem(LAST_QUEUE_KEY);
+    return value === 'ranked' || value === 'unranked' ? value : null;
+  } catch { return null; }
+}
+
+function rememberQueue(mode: QueueMode | null) {
+  try {
+    if (mode) window.localStorage.setItem(LAST_QUEUE_KEY, mode);
+    else window.localStorage.removeItem(LAST_QUEUE_KEY);
+  } catch { /* Storage can be blocked by the browser. */ }
+}
+
 export default function App() {
   const account = useMemo(() => new AccountClient(), []);
   const aiSession = useMemo(() => new LocalAiSession(), []);
   const passAndPlaySession = useMemo(() => new LocalPassAndPlaySession(), []);
   const onlineSessionRef = useRef<OnlineSession | null>(null);
+  const onlineRoomRef = useRef<OnlineRoomSnapshot | null>(null);
+  const queueRequest = useRef(0);
+  const [queueMode, setQueueMode] = useState<QueueMode | null>(readQueue);
+  const [usernameRequest, setUsernameRequest] = useState<string | null>(null);
   const priorProfile = useRef<PlayerProfile | null>(null);
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [sessionRevision, setSessionRevision] = useState(0);
-  const [showHistory, setShowHistory] = useState(false);
-  const [accountDialog, setAccountDialog] = useState<'account' | 'history' | null>(null);
+  const [section, setSection] = useState<'play' | 'history' | 'leaderboard'>('play');
+  const [accountDialog, setAccountDialog] = useState<'account' | 'history' | 'ranked' | null>(null);
   const playerId = profile?.playerId ?? '';
 
   const [railExpanded, setRailExpanded] = useState(true);
@@ -103,7 +125,7 @@ export default function App() {
   });
   const [engineInfo, setEngineInfo] = useState<WasmEngineInfo | null>(null);
   const [activeMode, setActiveMode] = useState<GameMode>(() =>
-    extractRoomCodeFromPath(window.location.pathname) ? 'online' : 'local_ai',
+    extractRoomCodeFromPath(window.location.pathname) || readQueue() ? 'online' : 'local_ai',
   );
   const [initialRoomCode, setInitialRoomCode] = useState<string>(
     () => extractRoomCodeFromPath(window.location.pathname) ?? '',
@@ -139,15 +161,22 @@ export default function App() {
       priorProfile.current = current;
       setProfile(current);
       if (old && old.playerId !== current?.playerId) {
+        onlineRoomRef.current = null;
+        queueRequest.current++;
+        rememberQueue(null);
+        setQueueMode(null);
         setOnlineRoom(null);
         setInitialRoomCode('');
-        setShowHistory(false);
+        setSection('play');
         setBusy(false);
         prevOnlineLegalMovesRef.current = [];
         prevOnlineGameIdRef.current = null;
         prevOnlineMoveCountRef.current = 0;
         setLastRoomCode(null);
         if (extractRoomCodeFromPath(window.location.pathname)) updateBrowserPath('/');
+        setSessionRevision((revision) => revision + 1);
+      } else if (old?.isGuest && current?.isGuest === false) {
+        // The current connection still carries the guest claims. Reconnect with account claims.
         setSessionRevision((revision) => revision + 1);
       }
     });
@@ -164,6 +193,7 @@ export default function App() {
 
     const unsubSnapshot = session.subscribe((room) => {
       if (cancelled) return;
+      onlineRoomRef.current = room.phase === 'cancelled' ? null : room;
       if (room.phase === 'cancelled') {
         setOnlineRoom(null);
         setLastMove(null);
@@ -172,6 +202,7 @@ export default function App() {
         prevOnlineMoveCountRef.current = 0;
         updateBrowserPath('/');
         setLastRoomCode(null);
+        if (room.matchMode && room.matchMode !== 'private') return;
         setError(ROOM_CANCELLED_NOTICE);
         window.clearTimeout(cancellationNoticeTimer);
         cancellationNoticeTimer = window.setTimeout(() => {
@@ -201,6 +232,10 @@ export default function App() {
       prevOnlineLegalMovesRef.current = room.legalMoves;
 
       setActiveMode('online');
+      if (room.matchMode && room.matchMode !== 'private' && room.phase !== 'matching') {
+        setQueueMode(null);
+        rememberQueue(null);
+      }
       setOnlineRoom(room);
       setInitialRoomCode(room.roomCode);
       setLastRoomCode(room.roomCode);
@@ -258,6 +293,91 @@ export default function App() {
       void session.dispose();
     };
   }, [account, sessionRevision]);
+
+  const applyQueueStatus = useCallback(async (session: OnlineSession, status: QueueStatus) => {
+    if (onlineSessionRef.current !== session) return;
+    const prior = onlineRoomRef.current;
+    if (prior?.phase === 'matching' && (status.state !== 'assigned' || status.gameId !== prior.gameId)) {
+      onlineRoomRef.current = null;
+      setOnlineRoom(null);
+      setInitialRoomCode('');
+      setLastRoomCode(null);
+      updateBrowserPath('/');
+      await session.leaveRoom(prior.roomCode).catch(() => {});
+    }
+
+    const nextMode = status.state === 'idle' ? null : status.mode;
+    setQueueMode(nextMode);
+    rememberQueue(nextMode);
+    if (status.state !== 'idle') setActiveMode('online');
+    if (status.state === 'assigned') {
+      setSection('play');
+      if (prior?.phase === 'playing' && prior.gameId === status.gameId) {
+        setQueueMode(null);
+        rememberQueue(null);
+      } else {
+        await session.syncRoom(status.roomCode);
+      }
+    }
+  }, []);
+
+  const trackingQueue = queueMode !== null || onlineRoom?.phase === 'matching';
+  useEffect(() => {
+    const session = onlineSessionRef.current;
+    if (!session || !trackingQueue) return;
+    let active = true;
+    let polling = false;
+    const refresh = async () => {
+      if (!active || polling) return;
+      polling = true;
+      const request = queueRequest.current;
+      try {
+        const status = await session.getQueueStatus();
+        if (active && request === queueRequest.current) await applyQueueStatus(session, status);
+      } catch {
+        // The next poll can restore an assignment after the connection returns.
+      } finally { polling = false; }
+    };
+    const unsubscribe = session.onQueueChanged(() => { void refresh(); });
+    const timer = window.setInterval(() => { void refresh(); }, 1500);
+    void refresh();
+    return () => { active = false; unsubscribe(); window.clearInterval(timer); };
+  }, [applyQueueStatus, sessionRevision, trackingQueue]);
+
+  const handleJoinQueue = useCallback(async (mode: QueueMode, displayName: string) => {
+    if (mode === 'ranked' && priorProfile.current?.isGuest !== false) {
+      setAccountDialog('ranked');
+      return;
+    }
+    const session = onlineSessionRef.current;
+    if (!session) return;
+    const request = ++queueRequest.current;
+    rememberQueue(mode);
+    setBusy(true);
+    setError(null);
+    try {
+      const status = await session.joinQueue(mode, displayName);
+      if (request === queueRequest.current) await applyQueueStatus(session, status);
+    } catch (failure) {
+      if (failure instanceof HubCallError && failure.code === 'username_required') {
+        rememberQueue(null);
+        setUsernameRequest(displayName);
+      } else {
+        setError(formatError(failure));
+      }
+    } finally { setBusy(false); }
+  }, [applyQueueStatus]);
+
+  const handleCancelQueue = useCallback(async () => {
+    const session = onlineSessionRef.current;
+    if (!session) return;
+    ++queueRequest.current;
+    setBusy(true);
+    setError(null);
+    try { await applyQueueStatus(session, await session.cancelQueue()); }
+    catch (failure) { setError(formatError(failure)); }
+    finally { setBusy(false); }
+  }, [applyQueueStatus]);
 
   // Warm up Sumito-Q WASM worker on load so Setup displays MT/ST mode immediately
   useEffect(() => {
@@ -557,6 +677,17 @@ export default function App() {
     if (activeMode === 'online') {
       const session = onlineSessionRef.current;
       if (!onlineRoom || !session) return;
+      if (onlineRoom.matchMode === 'ranked') {
+        const name = onlineRoom.blackSeat?.playerId === playerId ? onlineRoom.blackSeat.displayName : onlineRoom.whiteSeat?.displayName;
+        onlineRoomRef.current = null;
+        setOnlineRoom(null);
+        setInitialRoomCode('');
+        setLastRoomCode(null);
+        updateBrowserPath('/');
+        await session.leaveRoom(onlineRoom.roomCode).catch(() => {});
+        await handleJoinQueue('ranked', name ?? 'Player');
+        return;
+      }
       setBusy(true);
       setError(null);
       try {
@@ -570,13 +701,14 @@ export default function App() {
     }
 
     void handleStartGame(activeMode, lastConfig);
-  }, [activeMode, handleStartGame, lastConfig, onlineRoom]);
+  }, [activeMode, handleJoinQueue, handleStartGame, lastConfig, onlineRoom, playerId]);
 
   const handleNewGame = useCallback(() => {
     aiSession.cancelAiSearch();
     setAiThinking(false);
     aiTurnRequestedRef.current = null;
     if (onlineRoom) {
+      onlineRoomRef.current = null;
       void onlineSessionRef.current?.leaveRoom(onlineRoom.roomCode).catch(() => {});
       setOnlineRoom(null);
       prevOnlineLegalMovesRef.current = [];
@@ -612,9 +744,10 @@ export default function App() {
       <LeftRail
         expanded={railExpanded}
         onToggleExpand={() => setRailExpanded((v) => !v)}
-        activeSection={showHistory ? 'history' : 'play'}
-        onNavigateHome={() => showHistory ? setShowHistory(false) : handleNewGame()}
-        onNavigateHistory={() => profile?.isGuest === false ? setShowHistory(true) : setAccountDialog('history')}
+        activeSection={section}
+        onNavigateHome={() => section !== 'play' ? setSection('play') : !trackingQueue && handleNewGame()}
+        onNavigateHistory={() => profile?.isGuest === false ? setSection('history') : setAccountDialog('history')}
+        onNavigateRankings={() => setSection('leaderboard')}
         accountSignedIn={profile?.isGuest === false}
         onAccount={() => setAccountDialog('account')}
         theme={theme}
@@ -622,15 +755,31 @@ export default function App() {
       />
 
       {accountDialog && (
-        <AccountDialog account={account} profile={profile} forHistory={accountDialog === 'history'}
+        <AccountDialog account={account} profile={profile} forHistory={accountDialog === 'history'} forRanked={accountDialog === 'ranked'}
           onClose={() => setAccountDialog(null)} onSignedIn={() => {
-            if (accountDialog === 'history') setShowHistory(true);
+            if (accountDialog === 'history') setSection('history');
             setAccountDialog(null);
           }} />
       )}
 
-      {showHistory && profile?.isGuest === false ? (
+      {usernameRequest !== null && (
+        <UsernameDialog account={account} onClose={() => setUsernameRequest(null)} onChosen={() => {
+          setUsernameRequest(null);
+          void handleJoinQueue('ranked', usernameRequest);
+        }} />
+      )}
+
+      {section === 'leaderboard' ? <RankingsPage /> : section === 'history' && profile?.isGuest === false ? (
         <HistoryPage account={account} key={profile.playerId} />
+      ) : trackingQueue ? (
+        <main className="history-view matchmaking-view" aria-labelledby="matchmaking-title">
+          <h1 id="matchmaking-title">{onlineRoom?.phase === 'matching' ? 'Match found' : `Finding ${queueMode === 'ranked' ? 'a ranked' : 'an unranked'} match`}</h1>
+          <p role="status">{onlineRoom?.phase === 'matching' ? 'Waiting for both players to join.'
+            : connectionState === 'connected' ? 'Searching for an opponent…' : 'Connecting to matchmaking…'}</p>
+          {error && <p className="error-banner" role="alert">{error}</p>}
+          {onlineRoom?.phase !== 'matching' && <button type="button" className="btn-secondary"
+            disabled={busy} onClick={() => void handleCancelQueue()}>Cancel search</button>}
+        </main>
       ) : showLobby && onlineRoom ? (
         <RoomLobbyPage
           room={onlineRoom}
@@ -692,6 +841,7 @@ export default function App() {
           onStartGame={handleStartGame}
           onCreateOnlineRoom={handleCreateOnlineRoom}
           onJoinOnlineRoom={handleJoinOnlineRoom}
+          onJoinQueue={handleJoinQueue}
         />
       )}
     </div>

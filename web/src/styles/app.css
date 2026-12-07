@@ -163,6 +163,22 @@ button:disabled {
 .replay-view > .btn-secondary { margin-bottom: 16px; }
 .replay-board { width: min(100%, 520px); }
 
+.queue-options { display: grid; gap: 8px; }
+.queue-options .field-label { margin: 0; }
+.matchmaking-view { max-width: 760px; }
+.rankings-back { margin-bottom: 16px; }
+.rankings-table-wrap { max-width: 840px; overflow-x: auto; }
+.rankings-table { width: 100%; border-collapse: collapse; }
+.rankings-table :is(td, th) { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border-subtle); }
+.rankings-table thead { color: var(--text-secondary); }
+.rankings-table button { color: var(--accent); text-decoration: underline; }
+.ranking-stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
+.ranking-stats div { min-width: 80px; padding: 10px 14px; border: 1px solid var(--border-subtle); border-radius: 8px; }
+.ranking-stats dt, .ranking-history time { color: var(--text-secondary); font-size: 0.875rem; }
+.ranking-stats dd { font-size: 1.25rem; font-weight: 650; }
+.ranking-history { max-width: 640px; list-style: none; margin-top: 12px; }
+.ranking-history li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border-subtle); }
+
 /* Left Expandable Icon Rail */
 .left-rail {
   width: 68px;
