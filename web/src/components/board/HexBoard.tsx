@@ -36,11 +36,11 @@ const INNER_BEVEL_RADIUS = 257;
 function moveAccent(kind: MoveKind): string {
   switch (kind) {
     case 'ejection':
-      return '#fb7185';
+      return 'var(--board-dest-ejection)';
     case 'sumito':
-      return '#f59e0b';
+      return 'var(--board-dest-sumito)';
     default:
-      return '#36def5';
+      return 'var(--board-dest-normal)';
   }
 }
 
@@ -120,7 +120,7 @@ export function HexBoard({
           key: `last-${i}-${lastMove.marbles[i]}-${lastMove.targets[i]}`,
           from: lastMove.marbles[i],
           to: lastMove.targets[i],
-          color: '#fbbf24',
+          color: 'var(--board-last-move)',
         });
       }
     } else {
@@ -128,7 +128,10 @@ export function HexBoard({
         key: `last-inline-${lastMove.marbles[0]}-${lastMove.targets[lastMove.targets.length - 1]}`,
         from: lastMove.marbles[0],
         to: lastMove.targets[lastMove.targets.length - 1],
-        color: lastMove.kind === 'ejection' ? '#fb7185' : '#fbbf24',
+        color:
+          lastMove.kind === 'ejection'
+            ? 'var(--board-dest-ejection)'
+            : 'var(--board-last-move)',
       });
     }
     return arrows;
@@ -225,25 +228,34 @@ export function HexBoard({
           <stop offset="100%" style={{ stopColor: 'var(--pit-grad-end)' }} />
         </radialGradient>
         <radialGradient id={`${uid}-black`} cx="34%" cy="28%" r="68%">
-          <stop offset="0%" stopColor="#5e6a7d" />
-          <stop offset="22%" stopColor="#252d3b" />
-          <stop offset="68%" stopColor="#0d1118" />
-          <stop offset="100%" stopColor="#05070b" />
+          <stop offset="0%" style={{ stopColor: 'var(--marble-black-0)' }} />
+          <stop offset="22%" style={{ stopColor: 'var(--marble-black-1)' }} />
+          <stop offset="68%" style={{ stopColor: 'var(--marble-black-2)' }} />
+          <stop offset="100%" style={{ stopColor: 'var(--marble-black-3)' }} />
         </radialGradient>
         <radialGradient id={`${uid}-white`} cx="34%" cy="28%" r="68%">
-          <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="48%" stopColor="#eef2f6" />
-          <stop offset="82%" stopColor="#c3cbd6" />
-          <stop offset="100%" stopColor="#9aa4b2" />
+          <stop offset="0%" style={{ stopColor: 'var(--marble-white-0)' }} />
+          <stop offset="48%" style={{ stopColor: 'var(--marble-white-1)' }} />
+          <stop offset="82%" style={{ stopColor: 'var(--marble-white-2)' }} />
+          <stop offset="100%" style={{ stopColor: 'var(--marble-white-3)' }} />
         </radialGradient>
         <filter id={`${uid}-board-shadow`} x="-15%" y="-15%" width="130%" height="130%">
-          <feDropShadow dx="0" dy="16" stdDeviation="16" floodColor="#000000" floodOpacity="0.55" />
+          <feDropShadow
+            dx="0"
+            dy="12"
+            stdDeviation="14"
+            style={{ floodColor: 'var(--board-shadow-color)' }}
+            floodOpacity="1"
+          />
         </filter>
         <filter id={`${uid}-marble-shadow`} x="-25%" y="-25%" width="150%" height="150%">
-          <feDropShadow dx="0" dy="4" stdDeviation="3.2" floodColor="#000000" floodOpacity="0.65" />
-        </filter>
-        <filter id={`${uid}-cyan-glow`} x="-30%" y="-30%" width="160%" height="160%">
-          <feDropShadow dx="0" dy="0" stdDeviation="4.5" floodColor="#36def5" floodOpacity="0.7" />
+          <feDropShadow
+            dx="0"
+            dy="3.2"
+            stdDeviation="2.6"
+            style={{ floodColor: 'var(--marble-shadow-color)' }}
+            floodOpacity="1"
+          />
         </filter>
       </defs>
 
@@ -252,25 +264,25 @@ export function HexBoard({
         points={outerPoints}
         fill={`url(#${uid}-board)`}
         stroke={`url(#${uid}-rim)`}
-        strokeWidth="3"
+        strokeWidth="3.8"
         strokeLinejoin="round"
         filter={`url(#${uid}-board-shadow)`}
       />
       <polygon
         points={innerPoints}
         fill="none"
-        stroke="rgba(255,255,255,0.06)"
-        strokeWidth="1.4"
+        stroke="var(--board-inner-stroke)"
+        strokeWidth="1.6"
       />
 
-      {/* Unified glowing capsule behind 2–3 collinear selected marbles */}
+      {/* Unified capsule behind 2–3 collinear selected marbles */}
       {interactive && capsuleLine && (
         <line
           x1={capsuleLine.x1}
           y1={capsuleLine.y1}
           x2={capsuleLine.x2}
           y2={capsuleLine.y2}
-          stroke="rgba(54, 222, 245, 0.22)"
+          stroke="var(--board-capsule-fill)"
           strokeWidth={MARBLE_RADIUS * 2 + 12}
           strokeLinecap="round"
           pointerEvents="none"
@@ -291,7 +303,7 @@ export function HexBoard({
         const isLastMoveOrigin = lastMoveOriginSet.has(cell.notation);
         const isOwnTurnMarble = interactive && marble === board.sideToMove;
         const clickable = interactive && (isUnambiguousDest || isOwnTurnMarble);
-        const accent = destOption ? moveAccent(destOption.kind) : '#36def5';
+        const accent = destOption ? moveAccent(destOption.kind) : 'var(--board-dest-normal)';
 
         return (
           <g
@@ -323,9 +335,10 @@ export function HexBoard({
                 isPreviewTarget
                   ? moveAccent(activePreviewMove!.kind)
                   : isLastMoveTarget
-                    ? 'rgba(54, 222, 245, 0.35)'
-                    : 'rgba(255,255,255,0.06)'
+                    ? 'var(--board-last-move)'
+                    : 'var(--pit-stroke)'
               }
+              strokeOpacity={isPreviewTarget ? 1 : isLastMoveTarget ? 0.5 : 1}
               strokeWidth={isPreviewTarget ? 2 : 1}
             />
 
@@ -335,23 +348,27 @@ export function HexBoard({
                 cx={x}
                 cy={y}
                 r={PIT_RADIUS - 3}
-                fill="rgba(251, 191, 36, 0.1)"
-                stroke="rgba(251, 191, 36, 0.55)"
+                fill="var(--board-last-move)"
+                fillOpacity={0.12}
+                stroke="var(--board-last-move)"
+                strokeOpacity={0.68}
                 strokeWidth="1.6"
                 strokeDasharray="4 3"
                 pointerEvents="none"
               />
             )}
 
-            {/* Subtle last-move target glow */}
+            {/* Subtle last-move target ring */}
             {isLastMoveTarget && !isSelected && !destOption && (
               <circle
                 cx={x}
                 cy={y}
                 r={PIT_RADIUS - 1}
-                fill="rgba(251, 191, 36, 0.12)"
-                stroke="rgba(251, 191, 36, 0.7)"
-                strokeWidth="1.8"
+                fill="var(--board-last-move)"
+                fillOpacity={0.14}
+                stroke="var(--board-last-move)"
+                strokeOpacity={0.72}
+                strokeWidth="1.7"
                 pointerEvents="none"
               />
             )}
@@ -363,9 +380,11 @@ export function HexBoard({
                   cx={x}
                   cy={y}
                   r={PIT_RADIUS - 1}
-                  fill={isPreviewTarget ? `${accent}30` : `${accent}18`}
-                  stroke={isPreviewTarget ? accent : `${accent}99`}
-                  strokeWidth={isPreviewTarget ? 2.2 : 1.5}
+                  fill={accent}
+                  fillOpacity={isPreviewTarget ? 0.2 : 0.09}
+                  stroke={accent}
+                  strokeOpacity={isPreviewTarget ? 1 : 0.72}
+                  strokeWidth={isPreviewTarget ? 2.2 : 1.6}
                   strokeDasharray={destOption?.isAmbiguous && !isPreviewTarget ? '4 3' : undefined}
                 />
                 {isUnambiguousDest && destOption && (
@@ -393,6 +412,10 @@ export function HexBoard({
                   cy={y}
                   r={MARBLE_RADIUS}
                   fill={`url(#${uid}-${marble})`}
+                  stroke={
+                    marble === 'black' ? 'var(--marble-black-rim)' : 'var(--marble-white-rim)'
+                  }
+                  strokeWidth="0.95"
                   filter={`url(#${uid}-marble-shadow)`}
                 />
                 <ellipse
@@ -401,22 +424,32 @@ export function HexBoard({
                   rx="4.2"
                   ry="2.4"
                   transform={`rotate(-30 ${(x - 5.4).toFixed(1)} ${(y - 6.1).toFixed(1)})`}
-                  fill={marble === 'black' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.86)'}
+                  fill={marble === 'black' ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.9)'}
                   pointerEvents="none"
                 />
 
-                {/* Selected marble glowing cyan ring */}
+                {/* Selected marble crisp architectural ring */}
                 {isSelected && (
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r={MARBLE_RADIUS + 2.5}
-                    fill="none"
-                    stroke="#36def5"
-                    strokeWidth="2.6"
-                    filter={`url(#${uid}-cyan-glow)`}
-                    pointerEvents="none"
-                  />
+                  <>
+                    <circle
+                      cx={x}
+                      cy={y}
+                      r={MARBLE_RADIUS + 2.7}
+                      fill="none"
+                      stroke="var(--board-select-halo)"
+                      strokeWidth="4.4"
+                      pointerEvents="none"
+                    />
+                    <circle
+                      cx={x}
+                      cy={y}
+                      r={MARBLE_RADIUS + 2.7}
+                      fill="none"
+                      stroke="var(--board-select)"
+                      strokeWidth="2.3"
+                      pointerEvents="none"
+                    />
+                  </>
                 )}
 
                 {/* Subtle ring showing adjacent marbles that can join current selection */}
@@ -424,9 +457,10 @@ export function HexBoard({
                   <circle
                     cx={x}
                     cy={y}
-                    r={MARBLE_RADIUS + 2}
+                    r={MARBLE_RADIUS + 2.2}
                     fill="none"
-                    stroke="rgba(54, 222, 245, 0.5)"
+                    stroke="var(--board-select)"
+                    strokeOpacity={0.5}
                     strokeWidth="1.6"
                     strokeDasharray="4 3"
                     pointerEvents="none"
@@ -441,9 +475,10 @@ export function HexBoard({
                       cx={x}
                       cy={y}
                       r={MARBLE_RADIUS + 2.5}
-                      fill={isPreviewPushed ? `${accent}26` : 'none'}
+                      fill={isPreviewPushed ? accent : 'none'}
+                      fillOpacity={isPreviewPushed ? 0.18 : 1}
                       stroke={accent}
-                      strokeWidth={isPreviewPushed ? 2.8 : 2}
+                      strokeWidth={isPreviewPushed ? 2.8 : 2.1}
                       pointerEvents="none"
                     />
                   )}
@@ -480,10 +515,10 @@ export function HexBoard({
                   y1={startY}
                   x2={endX}
                   y2={endY}
-                  stroke="#0b0f17"
-                  strokeWidth="6"
+                  stroke="var(--board-last-move-halo)"
+                  strokeWidth="5.5"
                   strokeLinecap="round"
-                  opacity="0.65"
+                  opacity="0.7"
                 />
                 <line
                   x1={startX}
@@ -491,24 +526,24 @@ export function HexBoard({
                   x2={endX}
                   y2={endY}
                   stroke={arrow.color}
-                  strokeWidth="3.2"
+                  strokeWidth="3"
                   strokeLinecap="round"
                 />
                 <g transform={`translate(${endX}, ${endY}) rotate(${angle})`}>
                   <path
                     d="M -7 -5.5 L 3 0 L -7 5.5"
                     fill="none"
-                    stroke="#0b0f17"
-                    strokeWidth="5.5"
+                    stroke="var(--board-last-move-halo)"
+                    strokeWidth="5.2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    opacity="0.65"
+                    opacity="0.7"
                   />
                   <path
                     d="M -7 -5.5 L 3 0 L -7 5.5"
                     fill="none"
                     stroke={arrow.color}
-                    strokeWidth="3"
+                    strokeWidth="2.8"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
@@ -519,15 +554,15 @@ export function HexBoard({
         </g>
       )}
 
-      {/* Outer crisp cyan capsule outline for 2–3 selected marbles */}
+      {/* Outer crisp capsule outline for 2–3 selected marbles */}
       {interactive && capsuleLine && (
         <line
           x1={capsuleLine.x1}
           y1={capsuleLine.y1}
           x2={capsuleLine.x2}
           y2={capsuleLine.y2}
-          stroke="rgba(54, 222, 245, 0.65)"
-          strokeWidth="2"
+          stroke="var(--board-capsule-dash)"
+          strokeWidth="1.9"
           strokeLinecap="round"
           strokeDasharray="2 6"
           pointerEvents="none"

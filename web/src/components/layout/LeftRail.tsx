@@ -50,21 +50,21 @@ export function LeftRail({
           <svg width="34" height="34" viewBox="0 0 40 40" fill="none">
             <polygon
               points="20,3 35,11.5 35,28.5 20,37 5,28.5 5,11.5"
-              stroke="var(--accent)"
+              stroke="var(--logo-stroke)"
               strokeWidth="2.2"
-              fill={isDark ? '#0f1c26' : '#e0f2fe'}
+              fill="var(--logo-bg)"
             />
             <polygon
               points="20,10 29,15 29,25 20,30 11,25 11,15"
-              fill={isDark ? '#e8f7fb' : '#0f172a'}
+              fill="var(--logo-face-b)"
             />
             <polygon
               points="20,10 29,15 20,20 11,15"
-              fill={isDark ? '#ffffff' : '#334155'}
+              fill="var(--logo-face-a)"
             />
             <polygon
               points="20,20 29,15 29,25 20,30"
-              fill={isDark ? '#7ce9f8' : '#0284c7'}
+              fill="var(--logo-face-c)"
             />
           </svg>
         </span>
