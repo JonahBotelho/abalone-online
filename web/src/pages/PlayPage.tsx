@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Flag, Handshake, RotateCcw, WifiOff } from 'lucide-react';
-import { getMovesForSelection, toggleMarbleSelection } from '../board/selection';
+import { toggleMarbleSelection } from '../board/selection';
 import { HexBoard } from '../components/board/HexBoard';
 import { EndGameModal } from '../components/game/EndGameModal';
 import { MoveSidebar } from '../components/game/MoveSidebar';
@@ -193,11 +193,6 @@ export function PlayPage({
     }
   }, [isOnline, isGameOver, snapshot.board.sideToMove, blackClock, whiteClock, moveClock, onSyncTimeout]);
 
-  const matchingMoves = useMemo(
-    () => getMovesForSelection(snapshot.legalMoves, selectedMarbles),
-    [snapshot.legalMoves, selectedMarbles],
-  );
-
   function handleMarbleClick(coord: string) {
     if (!boardInteractive) return;
     setSelectedMarbles((prev) => toggleMarbleSelection(snapshot.legalMoves, prev, coord));
@@ -332,52 +327,17 @@ export function PlayPage({
             onMoveSelect={handleMoveSelect}
             onClearSelection={() => setSelectedMarbles([])}
           />
-          <div className="board-hint-bar">
-            {isGameOver ? (
-              <>
-                <span>Match complete</span>
-                {modalDismissed && (
-                  <button
-                    type="button"
-                    className="hint-key"
-                    onClick={() => setModalDismissed(false)}
-                  >
-                    Show Summary
-                  </button>
-                )}
-              </>
-            ) : recovering ? <span>Match paused</span> : aiThinking || isAiTurn ? (
-              <span className="thinking-status">
-                <span className="thinking-dot" aria-hidden="true" />
-                Sumito-Q is thinking...
-              </span>
-            ) : isOnline && !isMyOnlineTurn ? (
-              <span className="thinking-status">
-                <span className="thinking-dot" aria-hidden="true" />
-                Waiting for {opponentSeat?.displayName ?? 'opponent'} to move...
-              </span>
-            ) : selectedMarbles.length > 0 ? (
-              <>
-                <span>
-                  Selected: <strong className="hint-key">{selectedMarbles.join(', ')}</strong>
-                </span>
-                <span>·</span>
-                <span>
-                  {matchingMoves.length} legal {matchingMoves.length === 1 ? 'move' : 'moves'}
-                </span>
-                <span>·</span>
-                <span>
-                  <span className="hint-key">Esc</span> to clear
-                </span>
-              </>
-            ) : (
-              <span>
-                {isAiMode || isOnline
-                  ? 'Your turn · Click 1–3 aligned marbles'
-                  : `${snapshot.board.sideToMove === 'black' ? 'Black' : 'White'} to move · Click 1–3 aligned marbles`}
-              </span>
-            )}
-          </div>
+          {isGameOver && modalDismissed && (
+            <div className="board-hint-bar">
+              <button
+                type="button"
+                className="hint-key"
+                onClick={() => setModalDismissed(false)}
+              >
+                Show Summary
+              </button>
+            </div>
+          )}
         </div>
 
         {pendingDrawOfferedByOpponent && !isGameOver && !recovering && onRespondDraw && (

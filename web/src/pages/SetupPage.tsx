@@ -171,7 +171,7 @@ export function SetupPage({
 
   return (
     <>
-      <main className="center-stage">
+      <main className="center-stage setup-stage">
         {error && (
           <div className="error-banner" role="alert">
             <span>{error}</span>
@@ -256,10 +256,10 @@ export function SetupPage({
             interactive={false}
             preview
           />
-          <div className="preview-caption">
-            <span className="preview-pill">Board Preview: {activeBoardMeta.label}</span>
-            <span>Black moves first · First to eject 6 marbles wins</span>
-          </div>
+        </div>
+
+        <div className="preview-caption">
+          <span className="preview-pill">Board Preview: {activeBoardMeta.label}</span>
         </div>
       </main>
 
