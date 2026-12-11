@@ -1839,6 +1839,10 @@ button:disabled {
   gap: 16px;
 }
 
+.confirm-card.neutral {
+  border-top-color: var(--accent);
+}
+
 .confirm-emblem {
   width: 50px;
   height: 50px;
@@ -1848,6 +1852,12 @@ button:disabled {
   color: var(--crimson);
   display: grid;
   place-items: center;
+}
+
+.confirm-emblem.neutral {
+  background: var(--bg-card-inset);
+  border-color: var(--accent);
+  color: var(--text-primary);
 }
 
 .confirm-title {
@@ -1864,9 +1874,11 @@ button:disabled {
   margin-top: 4px;
 }
 
+.confirm-actions .btn-primary,
 .confirm-actions .btn-secondary,
 .btn-danger-solid {
   height: 40px;
+  font-size: 13.5px;
 }
 
 .btn-danger-solid {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Flag, Handshake, WifiOff } from 'lucide-react';
+import { AlertTriangle, Flag, Handshake, RotateCcw, WifiOff } from 'lucide-react';
 import { getMovesForSelection, toggleMarbleSelection } from '../board/selection';
 import { HexBoard } from '../components/board/HexBoard';
 import { EndGameModal } from '../components/game/EndGameModal';
@@ -69,6 +69,7 @@ export function PlayPage({
   );
   const [modalDismissed, setModalDismissed] = useState(false);
   const [resignConfirmOpen, setResignConfirmOpen] = useState(false);
+  const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const timeoutSyncedRef = useRef(false);
 
@@ -106,12 +107,14 @@ export function PlayPage({
     setFlipped((mode === 'local_ai' || mode === 'online') && humanSide === 'white');
     setModalDismissed(false);
     setResignConfirmOpen(false);
+    setRestartConfirmOpen(false);
   }, [snapshot.gameId, mode, humanSide]);
 
   useEffect(() => {
     if (isGameOver) {
       setModalDismissed(false);
       setResignConfirmOpen(false);
+      setRestartConfirmOpen(false);
     }
   }, [isGameOver]);
 
@@ -121,6 +124,8 @@ export function PlayPage({
       if (e.key === 'Escape') {
         if (resignConfirmOpen) {
           setResignConfirmOpen(false);
+        } else if (restartConfirmOpen) {
+          setRestartConfirmOpen(false);
         } else {
           setSelectedMarbles([]);
         }
@@ -128,7 +133,7 @@ export function PlayPage({
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [resignConfirmOpen]);
+  }, [resignConfirmOpen, restartConfirmOpen]);
 
   // Live clock ticker (also ticks when opponent disconnect grace countdown is active)
   const hasAnyTimer =
@@ -455,6 +460,55 @@ export function PlayPage({
           </div>
         )}
 
+        {restartConfirmOpen && !isGameOver && !recovering && (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="restart-confirm-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setRestartConfirmOpen(false);
+              }
+            }}
+          >
+            <div className="confirm-card neutral">
+              <div className="confirm-emblem neutral" aria-hidden="true">
+                <RotateCcw size={22} strokeWidth={1.9} />
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <h2 id="restart-confirm-title" className="confirm-title">
+                  Restart Game?
+                </h2>
+                <p className="victory-sub">
+                  Current match progress will be cleared and a new game will start with the same settings.
+                </p>
+              </div>
+              <div className="confirm-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={busy}
+                  onClick={() => setRestartConfirmOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={busy}
+                  onClick={() => {
+                    setRestartConfirmOpen(false);
+                    onRematch();
+                  }}
+                >
+                  Restart
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {isGameOver && !modalDismissed && (
           <EndGameModal
             mode={mode}
@@ -485,6 +539,13 @@ export function PlayPage({
         pendingDrawOfferedByOpponent={pendingDrawOfferedByOpponent}
         onFlip={() => setFlipped((f) => !f)}
         onOfferDraw={onOfferDraw}
+        onRestart={() => {
+          if (isGameOver) {
+            onRematch();
+          } else {
+            setRestartConfirmOpen(true);
+          }
+        }}
         onResign={() => setResignConfirmOpen(true)}
       />
     </>

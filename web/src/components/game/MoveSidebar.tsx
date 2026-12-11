@@ -22,6 +22,7 @@ interface MoveSidebarProps {
   pendingDrawOfferedByOpponent?: boolean;
   onFlip: () => void;
   onOfferDraw: () => void;
+  onRestart?: () => void;
   onResign: () => void;
 }
 
@@ -42,6 +43,59 @@ function formatEventTime(timestampUtc: string): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+export interface SecondaryFooterAction {
+  kind: 'restart' | 'draw';
+  label: string;
+  disabled: boolean;
+}
+
+export function getSecondaryFooterAction(params: {
+  mode: GameMode;
+  isOver: boolean;
+  busy: boolean;
+  connectionState: ConnectionState;
+  confirmDraw: boolean;
+  pendingDrawOfferedByMe: boolean;
+  pendingDrawOfferedByOpponent: boolean;
+}): SecondaryFooterAction {
+  const {
+    mode,
+    isOver,
+    busy,
+    connectionState,
+    confirmDraw,
+    pendingDrawOfferedByMe,
+    pendingDrawOfferedByOpponent,
+  } = params;
+
+  if (mode === 'local_ai') {
+    return {
+      kind: 'restart',
+      label: 'Restart',
+      disabled: busy,
+    };
+  }
+
+  const isOnline = mode === 'online';
+  const label = isOnline
+    ? pendingDrawOfferedByMe
+      ? 'Draw Offered'
+      : pendingDrawOfferedByOpponent
+        ? 'Draw Pending'
+        : 'Offer Draw'
+    : confirmDraw
+      ? 'Confirm Draw?'
+      : 'Offer Draw';
+
+  const disabled =
+    isOver ||
+    busy ||
+    (isOnline &&
+      (pendingDrawOfferedByMe || pendingDrawOfferedByOpponent || connectionState !== 'connected'));
+
+  return { kind: 'draw', label, disabled };
+}
+
 export function MoveSidebar({
   mode,
   aiDifficulty,
@@ -54,6 +108,7 @@ export function MoveSidebar({
   pendingDrawOfferedByOpponent = false,
   onFlip,
   onOfferDraw,
+  onRestart,
   onResign,
 }: MoveSidebarProps) {
   const [activeTab, setActiveTab] = useState<'moves' | 'info'>('moves');
@@ -111,20 +166,15 @@ export function MoveSidebar({
       .catch(() => {});
   }
 
-  const drawButtonLabel = isOnline
-    ? pendingDrawOfferedByMe
-      ? 'Draw Offered'
-      : pendingDrawOfferedByOpponent
-        ? 'Draw Pending'
-        : 'Offer Draw'
-    : confirmDraw
-      ? 'Confirm Draw?'
-      : 'Offer Draw';
-
-  const drawDisabled =
-    isOver ||
-    busy ||
-    (isOnline && (pendingDrawOfferedByMe || pendingDrawOfferedByOpponent || connectionState !== 'connected'));
+  const secondaryAction = getSecondaryFooterAction({
+    mode,
+    isOver,
+    busy,
+    connectionState,
+    confirmDraw,
+    pendingDrawOfferedByMe,
+    pendingDrawOfferedByOpponent,
+  });
 
   return (
     <aside className="right-sidebar" aria-label="Game panel">
@@ -303,10 +353,12 @@ export function MoveSidebar({
           <button
             type="button"
             className="btn-secondary"
-            disabled={drawDisabled}
-            onClick={handleDrawClick}
+            disabled={secondaryAction.disabled}
+            onClick={
+              secondaryAction.kind === 'restart' ? () => onRestart?.() : handleDrawClick
+            }
           >
-            {drawButtonLabel}
+            {secondaryAction.label}
           </button>
           <button
             type="button"
