@@ -119,6 +119,22 @@ export function SetupPage({
   const activeBoardMeta =
     BOARD_OPTIONS.find((opt) => opt.id === boardType) ?? BOARD_OPTIONS[0];
 
+  const timeSummary =
+    timePerPlayerSeconds === null
+      ? moveTimeSeconds === null
+        ? 'Unlimited'
+        : `${moveTimeSeconds === 60 ? '1m' : `${moveTimeSeconds}s`}/move`
+      : `${Math.round(timePerPlayerSeconds / 60)}m + ${incrementSeconds}s`;
+
+  const modeSummary =
+    mode === 'local_ai'
+      ? `vs ${aiDifficulty.charAt(0).toUpperCase() + aiDifficulty.slice(1)} Bot`
+      : mode === 'online'
+        ? 'Private Room'
+        : 'Pass & Play';
+
+  const ctaSummary = `${modeSummary} · ${activeBoardMeta.label} · ${timeSummary}`;
+
   const engineBadge =
     mode === 'online'
       ? 'Private Room · SignalR'
@@ -186,13 +202,8 @@ export function SetupPage({
               aria-pressed={mode === 'local_ai'}
               onClick={() => setMode('local_ai')}
             >
-              {mode === 'local_ai' && (
-                <span className="mode-check" aria-hidden="true">
-                  ✓
-                </span>
-              )}
               <span className="mode-icon" aria-hidden="true">
-                <Bot size={20} strokeWidth={1.9} />
+                <Bot size={19} strokeWidth={1.9} />
               </span>
               <div>
                 <div className="mode-title">vs Bot</div>
@@ -206,13 +217,8 @@ export function SetupPage({
               aria-pressed={mode === 'online'}
               onClick={() => setMode('online')}
             >
-              {mode === 'online' && (
-                <span className="mode-check" aria-hidden="true">
-                  ✓
-                </span>
-              )}
               <span className="mode-icon" aria-hidden="true">
-                <Globe size={20} strokeWidth={1.9} />
+                <Globe size={19} strokeWidth={1.9} />
               </span>
               <div>
                 <div className="mode-title">Online Player</div>
@@ -226,13 +232,8 @@ export function SetupPage({
               aria-pressed={mode === 'local_pass_and_play'}
               onClick={() => setMode('local_pass_and_play')}
             >
-              {mode === 'local_pass_and_play' && (
-                <span className="mode-check" aria-hidden="true">
-                  ✓
-                </span>
-              )}
               <span className="mode-icon" aria-hidden="true">
-                <Users size={20} strokeWidth={1.9} />
+                <Users size={19} strokeWidth={1.9} />
               </span>
               <div>
                 <div className="mode-title">Same Computer</div>
@@ -412,7 +413,10 @@ export function SetupPage({
                   className={`board-opt${boardType === opt.id ? ' active' : ''}`}
                   onClick={() => setBoardType(opt.id)}
                 >
-                  <span>{opt.label}</span>
+                  <span className="board-opt-left">
+                    <span className="radio-ring" aria-hidden="true" />
+                    <span>{opt.label}</span>
+                  </span>
                   <span className="sub">{opt.description}</span>
                 </button>
               ))}
@@ -505,21 +509,22 @@ export function SetupPage({
           </div>
         </div>
 
-        <div className="sidebar-footer">
+        <div className="sidebar-footer setup-cta-footer">
+          <div className="cta-summary">{ctaSummary}</div>
           <button
             type="button"
-            className="btn-primary"
+            className="btn-primary btn-start-cta"
             disabled={busy}
             onClick={handleStart}
           >
             {mode === 'online' ? (
               <>
-                <Plus size={16} strokeWidth={2.4} />
+                <Plus size={17} strokeWidth={2.4} />
                 {busy ? 'Creating Room...' : 'Create Private Room'}
               </>
             ) : (
               <>
-                <Play size={16} fill="currentColor" />
+                <Play size={17} fill="currentColor" />
                 {busy ? 'Starting...' : 'Start Game'}
               </>
             )}

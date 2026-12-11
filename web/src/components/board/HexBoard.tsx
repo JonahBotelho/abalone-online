@@ -239,23 +239,30 @@ export function HexBoard({
           <stop offset="82%" style={{ stopColor: 'var(--marble-white-2)' }} />
           <stop offset="100%" style={{ stopColor: 'var(--marble-white-3)' }} />
         </radialGradient>
-        <filter id={`${uid}-board-shadow`} x="-15%" y="-15%" width="130%" height="130%">
+        <filter id={`${uid}-board-shadow`} x="-18%" y="-18%" width="136%" height="136%">
           <feDropShadow
             dx="0"
-            dy="12"
-            stdDeviation="14"
+            dy="14"
+            stdDeviation="16"
             style={{ floodColor: 'var(--board-shadow-color)' }}
             floodOpacity="1"
           />
         </filter>
-        <filter id={`${uid}-marble-shadow`} x="-25%" y="-25%" width="150%" height="150%">
-          <feDropShadow
-            dx="0"
-            dy="3.2"
-            stdDeviation="2.6"
-            style={{ floodColor: 'var(--marble-shadow-color)' }}
-            floodOpacity="1"
+        <filter id={`${uid}-wood-grain`} x="0%" y="0%" width="100%" height="100%">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.012 0.14"
+            numOctaves={3}
+            seed={7}
+            result="noise"
           />
+          <feColorMatrix
+            type="matrix"
+            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.08 0"
+            in="noise"
+            result="grain"
+          />
+          <feComposite in="grain" in2="SourceGraphic" operator="atop" />
         </filter>
       </defs>
 
@@ -264,15 +271,22 @@ export function HexBoard({
         points={outerPoints}
         fill={`url(#${uid}-board)`}
         stroke={`url(#${uid}-rim)`}
-        strokeWidth="3.8"
+        strokeWidth="4.4"
         strokeLinejoin="round"
         filter={`url(#${uid}-board-shadow)`}
+      />
+      <polygon
+        points={outerPoints}
+        fill={`url(#${uid}-board)`}
+        filter={`url(#${uid}-wood-grain)`}
+        opacity="0.85"
+        pointerEvents="none"
       />
       <polygon
         points={innerPoints}
         fill="none"
         stroke="var(--board-inner-stroke)"
-        strokeWidth="1.6"
+        strokeWidth="1.4"
       />
 
       {/* Unified capsule behind 2–3 collinear selected marbles */}
@@ -325,7 +339,7 @@ export function HexBoard({
               }
             }}
           >
-            {/* Recessed pit */}
+            {/* Recessed pit with carved rim catchlight */}
             <circle
               cx={x}
               cy={y}
@@ -338,8 +352,16 @@ export function HexBoard({
                     ? 'var(--board-last-move)'
                     : 'var(--pit-stroke)'
               }
-              strokeOpacity={isPreviewTarget ? 1 : isLastMoveTarget ? 0.5 : 1}
-              strokeWidth={isPreviewTarget ? 2 : 1}
+              strokeOpacity={isPreviewTarget ? 1 : isLastMoveTarget ? 0.55 : 1}
+              strokeWidth={isPreviewTarget ? 2 : 1.1}
+            />
+            <path
+              d={`M ${(x + (PIT_RADIUS - 0.6) * Math.cos((10 * Math.PI) / 180)).toFixed(1)} ${(y + (PIT_RADIUS - 0.6) * Math.sin((10 * Math.PI) / 180)).toFixed(1)} A ${(PIT_RADIUS - 0.6).toFixed(1)} ${(PIT_RADIUS - 0.6).toFixed(1)} 0 0 1 ${(x + (PIT_RADIUS - 0.6) * Math.cos((105 * Math.PI) / 180)).toFixed(1)} ${(y + (PIT_RADIUS - 0.6) * Math.sin((105 * Math.PI) / 180)).toFixed(1)}`}
+              fill="none"
+              stroke="var(--pit-rim-light)"
+              strokeWidth="1.3"
+              strokeLinecap="round"
+              pointerEvents="none"
             />
 
             {/* Last-move vacated origin pit indicator */}
@@ -407,6 +429,14 @@ export function HexBoard({
             {/* Marble */}
             {marble && (
               <g>
+                <ellipse
+                  cx={x + 1.2}
+                  cy={y + 3.5}
+                  rx={MARBLE_RADIUS - 1.5}
+                  ry={MARBLE_RADIUS - 3.2}
+                  fill="var(--marble-shadow-color)"
+                  pointerEvents="none"
+                />
                 <circle
                   cx={x}
                   cy={y}
@@ -415,16 +445,23 @@ export function HexBoard({
                   stroke={
                     marble === 'black' ? 'var(--marble-black-rim)' : 'var(--marble-white-rim)'
                   }
-                  strokeWidth="0.95"
-                  filter={`url(#${uid}-marble-shadow)`}
+                  strokeWidth="0.85"
                 />
                 <ellipse
-                  cx={x - 5.4}
-                  cy={y - 6.1}
-                  rx="4.2"
+                  cx={x - 5.6}
+                  cy={y - 6.2}
+                  rx="4.4"
                   ry="2.4"
-                  transform={`rotate(-30 ${(x - 5.4).toFixed(1)} ${(y - 6.1).toFixed(1)})`}
-                  fill={marble === 'black' ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.9)'}
+                  transform={`rotate(-32 ${(x - 5.6).toFixed(1)} ${(y - 6.2).toFixed(1)})`}
+                  fill={marble === 'black' ? 'rgba(255,255,255,0.26)' : 'rgba(255,255,255,0.92)'}
+                  pointerEvents="none"
+                />
+                <path
+                  d={`M ${(x + 4).toFixed(1)} ${(y + 13.5).toFixed(1)} A 15 15 0 0 0 ${(x + 13.5).toFixed(1)} ${(y + 4).toFixed(1)}`}
+                  fill="none"
+                  stroke={marble === 'black' ? 'rgba(255,244,230,0.12)' : 'rgba(255,255,255,0.45)'}
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
                   pointerEvents="none"
                 />
 
