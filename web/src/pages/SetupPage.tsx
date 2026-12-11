@@ -179,13 +179,6 @@ export function SetupPage({
         )}
 
         <div className="setup-top">
-          <header className="setup-header">
-            <div>
-              <h1>Abalone Online</h1>
-              <p>Choose a game mode and configure your match to start playing</p>
-            </div>
-          </header>
-
           <section className="mode-grid" aria-label="Game modes">
             <button
               type="button"

@@ -568,9 +568,9 @@ button:disabled {
 }
 
 .rail-brand-text {
-  font-size: 15.5px;
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -698,7 +698,7 @@ button:disabled {
 
 .center-stage.setup-stage .board-wrapper {
   width: auto;
-  height: min(calc(100dvh - 360px), 940px);
+  height: min(calc(100dvh - 224px), 940px);
   max-height: 100%;
   max-width: 100%;
   aspect-ratio: 620 / 572;
@@ -1934,7 +1934,7 @@ button:disabled {
 /* Interactive SVG Board helpers */
 .hex-board-svg {
   width: auto;
-  height: min(calc(100dvh - 360px), 940px);
+  height: min(calc(100dvh - 224px), 940px);
   max-width: 100%;
   max-height: 100%;
   aspect-ratio: 620 / 572;
@@ -1943,7 +1943,7 @@ button:disabled {
 }
 
 .hex-board-svg.preview-size {
-  height: min(calc(100dvh - 360px), 940px);
+  height: min(calc(100dvh - 224px), 940px);
 }
 
 .board-hint-bar {
